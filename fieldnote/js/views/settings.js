@@ -4,6 +4,7 @@ import { state, saveCustomCatalog, saveSettings, loadState } from '../state.js';
 import { DEFAULT_CATALOG, DIMENSION_TITLES, STAGES, labelOf } from '../catalog.js';
 import { BLOCKED_FIELDS, findPersonalInfo, maskPersonalInfo } from '../privacy.js';
 import { generateDemo } from '../demo.js';
+import { isNative } from '../native.js';
 
 const EDITABLE = ['industry', 'objection', 'technique', 'role'];
 let editDim = 'objection';
@@ -220,9 +221,9 @@ export default async function settings() {
           onclick: async () => {
             const [vs, ps] = await Promise.all([allVisits(), allPlaces()]);
             const payload = { app: 'fieldnote', version: 1, exportedAt: new Date().toISOString(), visits: vs, places: ps, catalog: state.customCatalog };
-            download(`현장노트-백업-${isoLocalDate()}.json`, JSON.stringify(payload, null, 1), 'application/json');
+            await download(`현장노트-백업-${isoLocalDate()}.json`, JSON.stringify(payload, null, 1), 'application/json');
             await setKV('lastBackupAt', new Date().toISOString());
-            toast('백업 파일을 저장했습니다');
+            toast(isNative() ? '백업 파일을 만들었습니다. 드라이브 등에 보관해 두세요' : '백업 파일을 저장했습니다');
           },
         },
         icon('download', 18),
@@ -235,7 +236,7 @@ export default async function settings() {
           type: 'button',
           onclick: async () => {
             const [vs, ps] = await Promise.all([allVisits(), allPlaces()]);
-            download(`현장노트-${isoLocalDate()}.csv`, toCSV(vs, ps), 'text/csv;charset=utf-8');
+            await download(`현장노트-${isoLocalDate()}.csv`, toCSV(vs, ps), 'text/csv;charset=utf-8');
             toast('엑셀에서 열 수 있는 CSV를 저장했습니다');
           },
         },
@@ -304,11 +305,17 @@ export default async function settings() {
     ),
   );
 
-  const about = section(
-    '홈 화면에 추가',
-    h('p.small.muted', '아이폰: Safari 공유 버튼 → ‘홈 화면에 추가’. 안드로이드: Chrome 메뉴 → ‘홈 화면에 추가’ 또는 ‘앱 설치’. 추가하면 앱처럼 열리고, 인터넷이 없어도 기록할 수 있습니다.'),
-    h('p.small.muted', '현장노트 1.0 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
-  );
+  const about = isNative()
+    ? section(
+        '앱 정보',
+        h('p.small.muted', '현장노트 1.0 (Android) · 기록은 이 휴대폰 안에만 저장됩니다. 앱을 지우면 기록도 지워지니, 지우기 전에 꼭 백업해 주세요.'),
+        h('p.small.muted', '‘백업 파일 저장’을 누르면 공유 창이 열립니다. Google 드라이브나 카카오톡 ‘나와의 채팅’에 보관하면 새 휴대폰에서 ‘백업 불러오기’로 옮길 수 있습니다.'),
+      )
+    : section(
+        '홈 화면에 추가',
+        h('p.small.muted', '아이폰: Safari 공유 버튼 → ‘홈 화면에 추가’. 안드로이드: Chrome 메뉴 → ‘홈 화면에 추가’ 또는 ‘앱 설치’. 추가하면 앱처럼 열리고, 인터넷이 없어도 기록할 수 있습니다.'),
+        h('p.small.muted', '현장노트 1.0 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
+      );
 
   const node = h('div.page.page-narrow', privacy, auto, items, backup, demo, danger, about);
   return { title: '설정', node, keepScroll: false };

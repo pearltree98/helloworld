@@ -1,4 +1,5 @@
 // DOM 헬퍼, 아이콘, 포맷
+import { nativeSaveFile } from './native.js';
 
 /** h('div.card', {onclick}, ...children) — 작은 하이퍼스크립트 */
 export function h(tag, props, ...children) {
@@ -205,7 +206,9 @@ export function outcomeBadge(outcome, label) {
   return h(`span.badge.badge-${outcome}`, label);
 }
 
-export function download(filename, text, type) {
+/** 파일 저장. 앱에서는 공유 시트(드라이브·카카오톡 등), 브라우저에서는 다운로드 */
+export async function download(filename, text, type) {
+  if (await nativeSaveFile(filename, text)) return;
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: filename });

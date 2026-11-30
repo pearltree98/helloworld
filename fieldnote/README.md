@@ -27,6 +27,8 @@ npm test                                      # 저장소 루트에서: 통계·
 
 위치 기능은 https 또는 localhost에서만 동작합니다. 배포는 이 폴더를 정적 호스팅(Vercel 등)에 올리면 됩니다.
 
+Android 앱(APK)은 [`../fieldnote-android`](../fieldnote-android/README.md)에서 이 폴더를 그대로 감싸 만듭니다.
+
 ## 구조
 
 ```

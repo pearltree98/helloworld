@@ -1,8 +1,13 @@
 // 위치: 내(모집인) 현재 위치만 쓴다. 외부로 보내는 값은 좌표뿐이다.
+import { isNative, nativePosition } from './native.js';
 
 export const SAME_PLACE_METERS = 150;
 
-export function getPosition({ timeout = 12000 } = {}) {
+export async function getPosition({ timeout = 12000 } = {}) {
+  if (isNative()) {
+    const pos = await nativePosition({ timeout });
+    if (pos) return pos;
+  }
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) {
       reject(new Error('이 브라우저는 위치 기능을 지원하지 않습니다.'));

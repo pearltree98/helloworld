@@ -8,6 +8,7 @@ import visit from './views/visit.js';
 import mapView from './views/map.js';
 import place from './views/place.js';
 import settings from './views/settings.js';
+import { isNative, setupBackButton } from './native.js';
 
 const NAV = {
   home: { label: '홈', icon: 'home' },
@@ -94,7 +95,10 @@ async function start() {
   }
   window.addEventListener('hashchange', route);
   await route();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  if (isNative()) {
+    document.documentElement.classList.add('native');
+    setupBackButton();
+  } else if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 }
