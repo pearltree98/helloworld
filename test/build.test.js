@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildSingle, bundle } from '../tools/build-single.mjs';
+import { relative } from 'node:path';
+import { buildSingle, bundle, modules, varName } from '../tools/build-single.mjs';
 
 test('single-file build has no external references', () => {
   const html = buildSingle();
@@ -30,4 +31,17 @@ test('bundled engine runs and matches the module version', async () => {
 test('committed dist file is up to date', () => {
   const dist = readFileSync(new URL('../dist/chord-finder.html', import.meta.url), 'utf8');
   assert.equal(dist, buildSingle(), 'run `npm run build` and commit dist/');
+});
+
+test('every bundled module exports exactly what the ES module exports', async () => {
+  const root = new URL('..', import.meta.url).pathname;
+  // All modules the app uses, except app.js itself (it starts the page on load).
+  const files = modules('src/ui/app.js').filter((f) => !f.endsWith('/ui/app.js'));
+  assert.ok(files.length >= 12);
+  for (const file of files) {
+    const rel = relative(root, file);
+    const bundled = new Function(`${bundle(rel)}\nreturn ${varName(file)};`)();
+    const real = await import(file);
+    assert.deepEqual(Object.keys(bundled).sort(), Object.keys(real).sort(), rel);
+  }
 });

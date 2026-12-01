@@ -7,7 +7,8 @@ import { buildBars, barChords, suggestBeatStep, suggestOffset, segmentAt } from 
 import { QUALITIES } from '../dsp/chords.js';
 import { renderProgression, toWav } from '../demo/synth.js';
 import { LiveChordDetector } from '../live/live.js';
-import { drawChart } from './image.js';
+import { drawChartPages } from './image.js';
+import { renderVideo, pickMime } from './video.js';
 
 {
 const SR = 22050;
@@ -92,6 +93,7 @@ async function load({ name, pcm, blob, note }) {
     audioUrl = URL.createObjectURL(blob);
     audio.src = audioUrl;
     S.name = name;
+    S.blob = blob;
     S.features = features;
     S.transpose = 0;
     redecode(true);
@@ -340,20 +342,69 @@ $('save').onclick = async () => {
   if (!S.features) return;
   try { await saveFile(`${baseName()} 코드.txt`, chartText(), 'text/plain;charset=utf-8'); flash($('save'), '저장됨'); } catch { flash($('save'), '저장 취소'); }
 };
-// A picture of the chart: for people who can only receive an image (e.g. by messenger).
+// For people whose phone cannot run a browser: pictures and a play-along video
+// both open in the gallery app. Everything is frozen at the moment of the click.
+function exportModel() {
+  const tp = S.transpose, k = dispKey();
+  const segments = S.segments.map((x) => ({ ...x }));
+  return {
+    title: baseName(),
+    subtitle: `키 ${keyLabelKo(k)}${tp ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
+    segments,
+    bars: buildBars(S.features.grid, segments, { beatStep: S.beatStep, offset: S.offset }),
+    label: (seg) => (seg ? chordName(transposeRoot(seg.root, tp), seg.quality, k) : 'N.C.'),
+    rootOf: (seg) => transposeRoot(seg.root, tp),
+    duration: S.features.duration,
+  };
+}
 $('saveImg').onclick = async () => {
   if (!S.features) return;
   try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
-  const k = dispKey();
-  const canvas = drawChart(S.bars, {
-    title: baseName(),
-    subtitle: `키 ${keyLabelKo(k)}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
-    label,
-    rootOf: (seg) => transposeRoot(seg.root, S.transpose),
-  });
-  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
-  try { await saveFile(`${baseName()} 코드.png`, blob, 'image/png'); flash($('saveImg'), '저장됨'); } catch { flash($('saveImg'), '저장 취소'); }
+  const m = exportModel();
+  const pages = drawChartPages(m.bars, m);
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      const blob = await new Promise((r) => pages[i].toBlob(r, 'image/png'));
+      const suffix = pages.length > 1 ? ` ${i + 1}` : '';
+      await saveFile(`${baseName()} 코드${suffix}.png`, blob, 'image/png');
+      if (i < pages.length - 1) await new Promise((r) => setTimeout(r, 500));
+    }
+    flash($('saveImg'), pages.length > 1 ? `${pages.length}장 저장됨` : '저장됨');
+  } catch { flash($('saveImg'), '저장 취소'); }
 };
+
+let videoJob = null;
+$('makeVideo').onclick = async () => {
+  if (!S.features || !S.blob || videoJob) return;
+  if (!pickMime()) { $('vpanel').hidden = false; $('vstatus').textContent = '이 브라우저는 영상 녹화를 지원하지 않습니다. PC나 안드로이드의 Chrome에서 해 보세요.'; return; }
+  audio.pause();
+  try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
+  videoJob = new AbortController();
+  $('vpanel').hidden = false;
+  $('vcancel').hidden = false;
+  $('makeVideo').disabled = true;
+  const dur = S.features.duration;
+  const say = (t) => { $('vstatus').textContent = `영상 만드는 중… ${fmt(t)} / ${fmt(dur)}. 곡 길이만큼 걸립니다. 이 화면을 켜 둔 채 다른 탭으로 가지 마세요.`; };
+  say(0);
+  try {
+    const res = await renderVideo({
+      blob: S.blob, canvas: $('vcanvas'), model: exportModel(), signal: videoJob.signal,
+      onProgress: (p, t) => { $('vprog').style.width = `${Math.round(p * 100)}%`; say(t); },
+    });
+    if (!res) { $('vstatus').textContent = '그만두었습니다.'; return; }
+    const name = `${baseName()} 코드 영상.${res.ext}`;
+    await saveFile(name, res.blob, res.blob.type);
+    $('vstatus').textContent = `완성: ${name} (${(res.blob.size / 1e6).toFixed(1)}MB). 받는 분은 사진첩(갤러리)에서 재생하면 됩니다.`;
+  } catch (err) {
+    console.error(err);
+    $('vstatus').textContent = `영상을 만들지 못했습니다 (${err?.message || err}).`;
+  } finally {
+    videoJob = null;
+    $('vcancel').hidden = true;
+    $('makeVideo').disabled = false;
+  }
+};
+$('vcancel').onclick = () => videoJob?.abort();
 function flash(btn, text) {
   const old = btn.dataset.label || btn.textContent;
   btn.dataset.label = old;
