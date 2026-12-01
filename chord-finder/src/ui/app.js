@@ -1,0 +1,501 @@
+// Page logic: file analysis (worker), playback-synced readout, bar chart with
+// editing, export, and the live microphone mode.
+
+import { extractFeatures, decode } from '../dsp/analyze.js';
+import { chordName, keyLabelKo, transposeKey, transposeRoot, parseChord } from '../dsp/names.js';
+import { buildBars, barChords, suggestBeatStep, suggestOffset, segmentAt } from '../dsp/bars.js';
+import { QUALITIES } from '../dsp/chords.js';
+import { renderProgression, toWav } from '../demo/synth.js';
+import { LiveChordDetector } from '../live/live.js';
+import { drawChart } from './image.js';
+
+{
+const SR = 22050;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
+const S = {
+  name: '', features: null, segments: [], key: null,
+  vocab: store.get('cf.vocab') === 'full' ? 'full' : 'basic',
+  transpose: 0, beatStep: 1, offset: 0, editing: false, undo: [], bars: [], curBar: -1, busy: false,
+};
+const audio = $('audio');
+let audioUrl = null;
+
+// ---------- naming and colour ----------
+const dispKey = () => transposeKey(S.key, S.transpose);
+const label = (seg) => (seg ? chordName(transposeRoot(seg.root, S.transpose), seg.quality, dispKey()) : 'N.C.');
+const MINORISH = new Set(['min', 'm7', 'dim']);
+function colour(seg) {
+  if (!seg || seg.root < 0) return 'transparent';
+  const r = transposeRoot(seg.root, S.transpose);
+  const hue = ((r * 7) % 12) * 30 + 15; // neighbours on the circle of fifths get neighbouring hues
+  return `oklch(var(--cl) calc(var(--cc) * ${MINORISH.has(seg.quality) ? 0.45 : 1}) ${hue})`;
+}
+
+// ---------- status ----------
+function status(html, progress) {
+  $('status').innerHTML = html + (progress == null ? '' : `<div class="progress"><i style="width:${Math.round(progress * 100)}%"></i></div>`);
+}
+
+// ---------- decoding and analysis ----------
+async function toPcm(arrayBuffer) {
+  const decoded = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(arrayBuffer);
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * SR)), SR);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination); // stereo is mixed down to mono here
+  src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+
+// The single-file build carries the worker's code inline; the normal build loads src/worker.js.
+function makeWorker() {
+  const inline = document.getElementById('worker-src');
+  if (inline) return new Worker(URL.createObjectURL(new Blob([inline.textContent], { type: 'text/javascript' })));
+  return new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+}
+
+function analyseInWorker(pcm, onProgress) {
+  return new Promise((resolve, reject) => {
+    const fallback = async () => {
+      await new Promise((r) => setTimeout(r, 30)); // let the status paint first
+      try { resolve(extractFeatures(pcm, SR, { onProgress })); } catch (e) { reject(e); }
+    };
+    let worker;
+    try { worker = makeWorker(); } catch { fallback(); return; }
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'progress') onProgress(data.value);
+      else { worker.terminate(); data.type === 'done' ? resolve(data.features) : reject(new Error(data.message)); }
+    };
+    worker.onerror = (e) => { e.preventDefault?.(); worker.terminate(); fallback(); };
+    worker.postMessage({ pcm, sr: SR }); // copied, not transferred, so the fallback still has it
+  });
+}
+
+async function load({ name, pcm, blob, note }) {
+  if (S.busy) return;
+  S.busy = true;
+  setPlaying(false);
+  audio.pause();
+  const t0 = performance.now();
+  try {
+    status(`<b>${esc(name)}</b> 읽는 중…`, 0);
+    if (!pcm) pcm = await toPcm(await blob.arrayBuffer());
+    const features = await analyseInWorker(pcm, (p) => status(`<b>${esc(name)}</b> 듣는 중… ${Math.round(p * 100)}%`, p));
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    audioUrl = URL.createObjectURL(blob);
+    audio.src = audioUrl;
+    S.name = name;
+    S.features = features;
+    S.transpose = 0;
+    redecode(true);
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    status(`<b>${esc(name)}</b> · ${fmt(features.duration)} · ${secs}초 만에 분석${note ? ` · ${note}` : ''}`);
+  } catch (err) {
+    console.error(err);
+    status(`<b>${esc(name)}</b>을(를) 열지 못했습니다. 이 브라우저가 지원하지 않는 형식일 수 있어요 (mp3, m4a, wav 권장).`);
+  } finally {
+    S.busy = false;
+  }
+}
+
+function redecode(fresh) {
+  const { segments, key } = decode(S.features, { vocab: S.vocab });
+  S.segments = segments.map((s) => ({ ...s }));
+  S.key = key;
+  S.undo = [];
+  if (fresh) {
+    S.beatStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
+    S.offset = suggestOffset(S.features.grid, segments, S.beatStep);
+  }
+  renderAll();
+}
+
+// ---------- rendering ----------
+function renderAll() {
+  if (!S.features) return;
+  renderMeta();
+  renderControls();
+  renderStrip();
+  renderChart();
+  update(audio.currentTime || 0, true);
+}
+
+function renderMeta() {
+  const f = S.features;
+  const k = dispKey();
+  const distinct = new Set(S.segments.filter((s) => s.root >= 0).map(label)).size;
+  const parts = [
+    `키 <b>${esc(keyLabelKo(k))}</b>${S.transpose ? ` (원곡 ${esc(keyLabelKo(S.key))})` : ''}`,
+    `템포 <b>${Math.round(f.bpm / S.beatStep)} BPM</b>`,
+    `길이 <b>${fmt(f.duration)}</b>`,
+    `코드 <b>${distinct}종류</b>`,
+  ];
+  if (Math.abs(f.tuningCents) >= 8) parts.push(`튜닝 <b>${f.tuningCents > 0 ? '+' : ''}${f.tuningCents}센트</b>`);
+  $('meta').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
+}
+
+function renderControls() {
+  const tp = S.transpose;
+  $('tpLabel').textContent = tp ? `${tp > 0 ? '+' : ''}${tp} · ${keyLabelKo(dispKey())}` : '원래 키';
+  for (const b of $('vocab').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.vocab));
+  const bpm = S.features.bpm;
+  $('tempo').innerHTML = [[2, bpm / 2], [1, bpm], [0.5, bpm * 2]]
+    .map(([step, v]) => `<button data-step="${step}" aria-pressed="${S.beatStep === step}">${Math.round(v)}</button>`).join('');
+  $('edit').setAttribute('aria-pressed', String(S.editing));
+  $('edit').textContent = S.editing ? '고치기 끝' : '코드 고치기';
+  $('undo').disabled = !S.undo.length;
+}
+
+function renderStrip() {
+  const d = S.features.duration;
+  $('strip').innerHTML = S.segments.map((s) =>
+    `<div style="width:${((s.end - s.start) / d) * 100}%;background:${colour(s)}" title="${esc(label(s))} · ${fmt(s.start)}">${s.root < 0 ? '' : esc(label(s))}</div>`,
+  ).join('') + '<span class="head" id="head"></span>';
+}
+
+function renderChart() {
+  S.bars = buildBars(S.features.grid, S.segments, { beatStep: S.beatStep, offset: S.offset });
+  S.curBar = -1;
+  if (!S.bars.length) { $('chart').innerHTML = '<p class="empty">코드를 찾지 못했습니다. 음악이 들어 있는 파일인지 확인해 주세요.</p>'; return; }
+  $('chart').innerHTML = S.bars.map((b, i) => {
+    const n = b.beats.length;
+    const items = barChords(b);
+    const cells = items.map((it, j) => {
+      const span = (items[j + 1]?.beat ?? n) - it.beat;
+      const seg = it.seg;
+      const style = `grid-column:${it.beat + 1} / span ${span};border-bottom-color:${colour(seg)}`;
+      if (S.editing) return `<input style="${style}" value="${esc(label(seg))}" data-t="${b.times[it.beat]}" aria-label="${i + 1}마디 ${it.beat + 1}박 코드" autocomplete="off" spellcheck="false">`;
+      const prevBar = S.bars[i - 1];
+      const cont = j === 0 && seg && prevBar && prevBar.beats[prevBar.beats.length - 1] === seg;
+      return `<span class="c${cont ? ' cont' : ''}" style="${style}">${esc(label(seg))}</span>`;
+    }).join('');
+    return `<div class="bar" data-i="${i}" style="--n:${n}"><span class="no">${i + 1}</span>${cells}</div>`;
+  }).join('');
+}
+
+function nextChord(t) {
+  return S.segments.find((s) => s.start > t + 1e-3 && s.root >= 0);
+}
+
+function update(t, force) {
+  if (!S.features) return;
+  const d = S.features.duration;
+  let seg = segmentAt(S.segments, t);
+  // Before the music starts, show the first chord rather than "N.C.".
+  const first = S.segments.find((s) => s.root >= 0);
+  if ((!seg || seg.root < 0) && first && t < first.start) seg = first;
+  const now = label(seg);
+  if (force || $('nowChord').textContent !== now) {
+    $('nowChord').textContent = now;
+    $('miniChord').textContent = now;
+    const nx = nextChord(Math.max(t, seg?.start ?? t));
+    $('nextChord').textContent = nx ? label(nx) : '–';
+  }
+  const head = $('head');
+  if (head) head.style.left = `${Math.min(100, (t / d) * 100)}%`;
+  $('time').textContent = `${fmt(t)} / ${fmt(d)}`;
+  let bi = -1;
+  for (let i = 0; i < S.bars.length; i++) if (t >= S.bars[i].start && t < S.bars[i].end) { bi = i; break; }
+  if (bi !== S.curBar) {
+    $('chart').querySelector('.bar.on')?.classList.remove('on');
+    if (bi >= 0) $('chart').querySelector(`.bar[data-i="${bi}"]`)?.classList.add('on');
+    S.curBar = bi;
+  }
+}
+
+// ---------- playback ----------
+let raf = 0;
+function setPlaying(on) {
+  $('play').innerHTML = on
+    ? '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg>';
+  $('play').setAttribute('aria-label', on ? '일시 정지' : '재생');
+  cancelAnimationFrame(raf);
+  if (on) { const loop = () => { update(audio.currentTime); raf = requestAnimationFrame(loop); }; loop(); }
+}
+audio.addEventListener('play', () => setPlaying(true));
+audio.addEventListener('pause', () => setPlaying(false));
+audio.addEventListener('ended', () => setPlaying(false));
+audio.addEventListener('seeked', () => update(audio.currentTime));
+function seek(t) {
+  audio.currentTime = Math.max(0, t);
+  update(t);
+}
+function togglePlay() {
+  if (!audio.src) return;
+  if (audio.paused) audio.play().catch(() => status('재생하지 못했습니다. 다시 눌러 주세요.'));
+  else audio.pause();
+}
+$('play').onclick = togglePlay;
+$('strip').onclick = (e) => {
+  if (!S.features) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  seek(((e.clientX - r.left) / r.width) * S.features.duration);
+};
+$('chart').addEventListener('click', (e) => {
+  if (S.editing) return;
+  const bar = e.target.closest('.bar');
+  if (bar) seek(S.bars[+bar.dataset.i].start);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !e.target.closest('input,button,textarea') && !$('file').hidden) { e.preventDefault(); togglePlay(); }
+});
+
+// ---------- controls ----------
+$('tDown').onclick = () => { S.transpose = ((S.transpose + 17) % 12) - 6; renderAll(); };
+$('tUp').onclick = () => { S.transpose = ((S.transpose + 19) % 12) - 6; renderAll(); };
+$('vocab').onclick = (e) => {
+  const v = e.target.closest('button')?.dataset.v;
+  if (!v || v === S.vocab) return;
+  S.vocab = v;
+  store.set('cf.vocab', v);
+  if (S.features) redecode(false);
+};
+$('tempo').onclick = (e) => {
+  const step = Number(e.target.closest('button')?.dataset.step);
+  if (!step || step === S.beatStep) return;
+  S.beatStep = step;
+  S.offset = suggestOffset(S.features.grid, S.segments, step);
+  renderAll();
+};
+$('offL').onclick = () => { S.offset = (S.offset + 3) % 4; renderAll(); };
+$('offR').onclick = () => { S.offset = (S.offset + 1) % 4; renderAll(); };
+
+// Editing: a corrected chord applies from that beat until the next change.
+$('edit').onclick = () => { S.editing = !S.editing; renderControls(); renderChart(); update(audio.currentTime || 0, true); };
+$('undo').onclick = () => {
+  const prev = S.undo.pop();
+  if (prev) { S.segments = JSON.parse(prev); renderAll(); }
+};
+function normalise(text) {
+  let t = text.trim().replace(/\s+/g, '').replace('♯', '#').replace('♭', 'b');
+  if (!t) return null;
+  if (/^(n|nc|n\.c\.?)$/i.test(t)) return 'N';
+  t = t[0].toUpperCase() + t.slice(1);
+  return t.replace(/min$/, 'm').replace(/(M|Maj|maj|Δ)7$/, 'maj7').replace(/min7$/, 'm7').replace(/^([A-G][#b]?)M$/, '$1');
+}
+$('chart').addEventListener('change', (e) => {
+  const input = e.target.closest('input');
+  if (!input) return;
+  let c;
+  try { c = parseChord(normalise(input.value) ?? ''); } catch { input.classList.add('bad'); input.title = '예: C, F#m, Bb7, Am7, Dsus4, N.C.'; return; }
+  const root = transposeRoot(c.root, -S.transpose);
+  const t = Number(input.dataset.t);
+  S.undo.push(JSON.stringify(S.segments));
+  if (S.undo.length > 50) S.undo.shift();
+  const i = S.segments.findIndex((s) => t >= s.start - 1e-3 && t < s.end);
+  if (i < 0) return;
+  let seg = S.segments[i];
+  if (t > seg.start + 0.02) {
+    const tail = { ...seg, start: t };
+    seg.end = t;
+    S.segments.splice(i + 1, 0, tail);
+    seg = tail;
+  }
+  seg.root = root;
+  seg.quality = c.quality;
+  S.segments = S.segments.reduce((out, s) => {
+    const last = out[out.length - 1];
+    if (last && last.root === s.root && last.quality === s.quality) last.end = s.end;
+    else out.push(s);
+    return out;
+  }, []);
+  renderAll();
+});
+$('chart').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+
+// ---------- export ----------
+function chartText() {
+  const lines = [S.name, `키 ${keyLabelKo(dispKey())}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)}, ${S.transpose > 0 ? '+' : ''}${S.transpose})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM`, ''];
+  const cells = S.bars.map((b) => barChords(b).map((it) => label(it.seg)).join(' '));
+  const w = Math.max(6, ...cells.map((c) => c.length));
+  for (let i = 0; i < cells.length; i += 4) lines.push('| ' + cells.slice(i, i + 4).map((c) => c.padEnd(w)).join(' | ') + ' |');
+  lines.push('', '코드 따기로 자동 분석한 초안');
+  return lines.join('\n');
+}
+$('copy').onclick = async () => {
+  if (!S.features) return;
+  try { await navigator.clipboard.writeText(chartText()); flash($('copy'), '복사됨'); } catch { flash($('copy'), '복사 안 됨'); }
+};
+const baseName = () => S.name.replace(/\.[^.]+$/, '') || '코드';
+async function saveFile(filename, data, type) {
+  const dl = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
+  if (dl) { await dl.save({ filename, data }); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$('save').onclick = async () => {
+  if (!S.features) return;
+  try { await saveFile(`${baseName()} 코드.txt`, chartText(), 'text/plain;charset=utf-8'); flash($('save'), '저장됨'); } catch { flash($('save'), '저장 취소'); }
+};
+// A picture of the chart: for people who can only receive an image (e.g. by messenger).
+$('saveImg').onclick = async () => {
+  if (!S.features) return;
+  try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
+  const k = dispKey();
+  const canvas = drawChart(S.bars, {
+    title: baseName(),
+    subtitle: `키 ${keyLabelKo(k)}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
+    label,
+    rootOf: (seg) => transposeRoot(seg.root, S.transpose),
+  });
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  try { await saveFile(`${baseName()} 코드.png`, blob, 'image/png'); flash($('saveImg'), '저장됨'); } catch { flash($('saveImg'), '저장 취소'); }
+};
+function flash(btn, text) {
+  const old = btn.dataset.label || btn.textContent;
+  btn.dataset.label = old;
+  btn.textContent = text;
+  setTimeout(() => { btn.textContent = old; }, 1400);
+}
+
+// ---------- sources ----------
+function openFile(file) {
+  if (file) load({ name: file.name, blob: file });
+}
+$('pick').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', (e) => { e.preventDefault(); openFile(e.dataTransfer.files[0]); });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { if (!drop.contains(e.target)) { e.preventDefault(); openFile(e.dataTransfer?.files[0]); } });
+
+const DEMO = ['G', 'D', 'Em', 'C', 'G', 'D', { chord: 'C', beats: 2 }, { chord: 'D', beats: 2 }, 'G'];
+function loadDemo() {
+  const { pcm, sr } = renderProgression({ progression: DEMO, repeats: 2, bpm: 96, sr: SR, seed: 5 });
+  const blob = new Blob([toWav(pcm, sr)], { type: 'audio/wav' });
+  load({ name: '데모 곡 (합성음)', pcm, blob, note: '정답: G D Em C | G D C·D G' });
+}
+$('demo').onclick = loadDemo;
+
+// ---------- tabs ----------
+function showTab(id) {
+  for (const t of ['file', 'live']) {
+    $(t).hidden = t !== id;
+    $(`tab-${t}`).setAttribute('aria-selected', String(t === id));
+  }
+  if (id !== 'live') stopMic();
+  if (id === 'live') checkMicPolicy();
+  const want = id === 'live' ? '#live' : '';
+  try { if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search); } catch { /* file:// on some browsers */ }
+}
+$('tab-file').onclick = () => showTab('file');
+$('tab-live').onclick = () => { audio.pause(); showTab('live'); };
+window.addEventListener('hashchange', () => showTab(location.hash === '#live' ? 'live' : 'file'));
+
+// ---------- live microphone ----------
+const PCS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+$('pcs').innerHTML = PCS.map((n) => `<div><i></i>${n}</div>`).join('');
+let mic = null;
+let liveVocab = S.vocab;
+const history_ = [];
+
+function micBlocked() {
+  const p = document.permissionsPolicy || document.featurePolicy;
+  try { return p?.allowsFeature?.('microphone') === false; } catch { return false; }
+}
+function warnMic(text) {
+  $('micWarn').innerHTML = text ? `<div class="warn">${text}</div>` : '';
+}
+const SANDBOX_MSG = '이 화면(claude.ai 미리보기 등 다른 페이지 안에 들어 있는 창)에서는 브라우저가 마이크를 막습니다. 파일 분석은 여기서도 되고, 마이크 모드는 이 앱을 PC에서 직접 열거나(README의 실행 방법) 웹에 올린 주소에서 쓸 수 있습니다.';
+const INSECURE_MSG = '이렇게 연 화면에서는 브라우저가 마이크를 허락하지 않습니다 (마이크는 https 주소나 PC에서 연 파일·localhost에서만 켜집니다). 파일 분석은 그대로 쓸 수 있습니다.';
+function checkMicPolicy() {
+  const reason = !window.isSecureContext ? INSECURE_MSG : (!navigator.mediaDevices?.getUserMedia || micBlocked()) ? SANDBOX_MSG : '';
+  $('micBtn').disabled = !!reason;
+  warnMic(reason);
+}
+
+async function startMic() {
+  if (mic) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const an = ctx.createAnalyser();
+    an.fftSize = 16384;
+    an.smoothingTimeConstant = 0;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const det = new LiveChordDetector({ sampleRate: ctx.sampleRate, fftSize: an.fftSize, vocab: liveVocab });
+    const db = new Float32Array(an.frequencyBinCount);
+    const mag = new Float32Array(an.frequencyBinCount + 1);
+    const td = new Float32Array(an.fftSize);
+    const timer = setInterval(() => {
+      an.getFloatFrequencyData(db);
+      for (let i = 0; i < db.length; i++) mag[i] = Number.isFinite(db[i]) ? 10 ** (db[i] / 20) : 0;
+      an.getFloatTimeDomainData(td);
+      let e = 0;
+      for (let i = td.length - 4096; i < td.length; i++) e += td[i] * td[i];
+      renderLive(det.push(mag, Math.sqrt(e / 4096)));
+    }, 100);
+    mic = { stream, ctx, timer, det };
+    $('micBtn').textContent = '마이크 끄기';
+    $('micStatus').textContent = '듣는 중… 음악을 틀거나 악기를 쳐 보세요.';
+    warnMic('');
+  } catch (err) {
+    const n = err?.name;
+    warnMic(n === 'NotAllowedError' && window.top !== window ? SANDBOX_MSG
+      : n === 'NotAllowedError' ? '마이크 권한이 거부되었습니다. 주소창 왼쪽의 사이트 설정에서 마이크를 허용한 뒤 다시 눌러 주세요.'
+      : n === 'NotFoundError' ? '연결된 마이크를 찾지 못했습니다.'
+      : `마이크를 켜지 못했습니다 (${esc(n || err)}).`);
+  }
+}
+function stopMic() {
+  if (!mic) return;
+  clearInterval(mic.timer);
+  mic.stream.getTracks().forEach((t) => t.stop());
+  mic.ctx.close();
+  mic = null;
+  $('micBtn').textContent = '마이크 켜기';
+  $('micStatus').textContent = '멈췄습니다. 다시 켜면 이어서 듣습니다.';
+  $('lvl').style.width = '0';
+  $('conf').style.width = '0';
+}
+$('micBtn').onclick = () => (mic ? stopMic() : startMic());
+$('vocabLive').onclick = (e) => {
+  const v = e.target.closest('button')?.dataset.v;
+  if (!v) return;
+  liveVocab = v;
+  for (const b of $('vocabLive').children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  mic?.det.setVocab(v);
+};
+for (const b of $('vocabLive').children) b.setAttribute('aria-pressed', String(b.dataset.v === liveVocab));
+
+function renderLive(r) {
+  const name = chordName(r.root, r.quality, null);
+  $('liveChord').textContent = name;
+  $('lvl').style.width = `${Math.round(r.level * 100)}%`;
+  $('conf').style.width = `${Math.round(r.confidence * 100)}%`;
+  const tones = new Set(r.root < 0 ? [] : QUALITIES[r.quality].intervals.map((iv) => (r.root + iv) % 12));
+  const max = Math.max(...r.treble) || 1;
+  [...$('pcs').children].forEach((el, i) => {
+    el.firstChild.style.height = `${(r.treble[i] / max) * 100}%`;
+    el.classList.toggle('tone', tones.has(i));
+  });
+  if (r.root >= 0 && history_[history_.length - 1]?.name !== name) {
+    history_.push({ name, seg: { root: r.root, quality: r.quality } });
+    if (history_.length > 16) history_.shift();
+    $('history').innerHTML = history_.map((h) => `<span style="background:${colourRaw(h.seg)}">${esc(h.name)}</span>`).join('');
+  }
+}
+function colourRaw(seg) {
+  const hue = ((seg.root * 7) % 12) * 30 + 15;
+  return `oklch(var(--cl) calc(var(--cc) * ${MINORISH.has(seg.quality) ? 0.45 : 1}) ${hue})`;
+}
+
+// ---------- start ----------
+showTab(location.hash === '#live' ? 'live' : 'file');
+loadDemo();
+}

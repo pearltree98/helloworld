@@ -1,0 +1,2848 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>코드 따기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+
+
+<style>
+/* VOICE everyday tool for people who play along with songs
+   IDEA a printed chord chart (lead sheet): bars of chord symbols, a red pencil playhead
+   PICTURE the chord sounding now, huge, over a colour strip of the whole song (hue = place on the circle of fifths)
+   COLOUR white paper, black ink, red #e0301e for the playhead and actions, 12 chord hues; night is ink-black paper
+   TYPE Barlow Condensed for chord symbols + IBM Plex Sans KR for text
+   LAYOUT laptop: title row with mode tabs; readout band (chord left, strip and transport right); controls; chart 4 bars a row.
+          phone: title, readout, strip, sticky transport, controls, chart 2 bars a row */
+:root{--cond:"Barlow Condensed","Roboto Condensed","sans-serif-condensed","Arial Narrow",sans-serif;color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#141414,#f1f0ec);--muted:light-dark(#5c5c5a,#a9a8a3);--line:light-dark(#d6d6d2,#36373b);--panel:light-dark(#f3f3f1,#1b1c1f);--accent:light-dark(#d62a17,#ff5a45);--on-accent:#fff;--cl:.86;--cc:.12}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--cl:.44;--cc:.11}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--cl:.44;--cc:.11}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-block:20px 12px}
+h1{font:700 40px/1.05 "IBM Plex Sans KR",system-ui,sans-serif;letter-spacing:-.01em;margin:0}
+h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margin-left:10px;letter-spacing:0}
+.tabs{display:flex;gap:4px;margin-left:auto;background:var(--panel);border-radius:10px;padding:4px}
+.tabs button,.seg button{font:inherit;font-size:15px;border:0;background:none;color:var(--ink);padding:8px 14px;border-radius:7px;cursor:pointer;min-height:40px}
+.tabs button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--bg);box-shadow:0 0 0 1px var(--line);font-weight:600}
+.btn{font:inherit;font-size:15px;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn:hover,.tabs button:hover,.seg button:hover{border-color:var(--ink)}
+.btn:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn[disabled]{opacity:.45;cursor:default}
+.source{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding-block:4px 16px}
+.drop{flex:1 1 260px;border:1.5px dashed var(--line);border-radius:12px;padding:10px 14px;color:var(--muted);font-size:15px;min-height:44px;display:flex;align-items:center}
+.drop.over{border-color:var(--accent);color:var(--ink)}
+@media (pointer:coarse){.drop{display:none}}
+.status{font-size:14px;color:var(--muted);width:100%}
+.status b{color:var(--ink);font-weight:600}
+.progress{height:3px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:6px}
+.progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+.readout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding-block:8px 20px;border-top:1px solid var(--ink)}
+@media(min-width:760px){.readout{grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:32px;align-items:end}}
+.now{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.now .chord{font:700 clamp(84px,14vw,148px)/.95 var(--cond);letter-spacing:-.02em;white-space:nowrap}
+.now .next{font-size:15px;color:var(--muted)}
+.now .next b{font:700 34px/1 var(--cond);color:var(--ink);margin-left:6px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--muted);margin-top:6px}
+.meta b{color:var(--ink);font-weight:600;white-space:nowrap}
+.strip{position:relative;display:flex;height:64px;border-radius:8px;overflow:hidden;cursor:pointer;background:var(--panel)}
+.strip div{height:100%;border-right:1px solid var(--bg);font:600 18px/64px var(--cond);padding-left:5px;overflow:hidden;white-space:nowrap;color:var(--ink)}
+.strip .head{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--accent);pointer-events:none;border-radius:2px}
+.transport{display:flex;align-items:center;gap:12px;margin-top:12px;font-variant-numeric:tabular-nums;font-size:15px;color:var(--muted)}
+.transport .mini{display:none;font:700 28px/1 var(--cond);color:var(--ink);margin-left:auto}
+.play{width:48px;height:48px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);cursor:pointer;display:grid;place-items:center;flex:none}
+.play svg{width:20px;height:20px;fill:currentColor}
+@media(max-width:759px){.transport{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;margin-top:4px;border-bottom:1px solid var(--line)}.transport .mini{display:block}}
+.controls{display:flex;flex-wrap:wrap;gap:14px 28px;padding-block:16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);align-items:flex-end}
+.ctl{display:flex;flex-direction:column;gap:6px}
+.ctl>span{font-size:14px;color:var(--muted)}
+.ctl .row{display:flex;align-items:center;gap:6px}
+.seg{display:flex;gap:2px;background:var(--panel);border-radius:10px;padding:3px}
+.icon{width:44px;padding:0;justify-content:center;font-size:20px}
+.tp{font-weight:600;min-width:7.5em;text-align:center;white-space:nowrap}
+.actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+.chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-block:20px 8px}
+@media(max-width:600px){.chart{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:34px}h1 span{display:block;margin:2px 0 0}.tabs{margin-left:0}.actions{margin-left:0}}
+.bar{position:relative;border-left:2px solid var(--ink);padding:20px 6px 10px;min-height:76px;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));align-items:end;cursor:pointer}
+.bar:hover{background:var(--panel)}
+.bar.on{background:color-mix(in oklab,var(--accent) 12%,var(--bg))}
+.bar .no{position:absolute;top:3px;left:6px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bar .c{font:700 30px/1 var(--cond);white-space:nowrap;padding-bottom:2px;border-bottom:4px solid transparent}
+.bar .c.cont{color:var(--muted);font-weight:600;font-size:22px}
+.bar input{width:100%;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.bar input.bad{border-color:var(--accent)}
+.note{font-size:14px;color:var(--muted);padding-block:6px 40px}
+.empty{padding:28px 0;color:var(--muted)}
+#live .stage{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-block:12px 24px;border-top:1px solid var(--ink)}
+@media(min-width:760px){#live .stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}}
+.meter{height:10px;background:var(--panel);border-radius:5px;overflow:hidden;width:min(320px,100%)}
+.meter i{display:block;height:100%;width:0;background:var(--ink);transition:width .1s}
+.pcs{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;height:180px;align-items:end}
+.pcs div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:13px;color:var(--muted)}
+.pcs i{display:block;background:var(--line);border-radius:3px 3px 0 0;height:0;transition:height .1s}
+.pcs div.tone i{background:var(--accent)}
+.pcs div.tone{color:var(--ink);font-weight:600}
+.history{display:flex;flex-wrap:wrap;gap:6px;min-height:44px}
+.history span{font:700 22px/1 var(--cond);padding:8px 10px;border-radius:8px}
+.warn{border-left:3px solid var(--accent);padding:10px 14px;background:var(--panel);border-radius:0 8px 8px 0;font-size:15px;margin-top:12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>코드 따기<span>음악을 듣고 코드 진행을 적어 줍니다</span></h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-file" aria-selected="true" aria-controls="file">파일 분석</button>
+    <button role="tab" id="tab-live" aria-selected="false" aria-controls="live">마이크로 듣기</button>
+  </div>
+</div></header>
+
+<main>
+<section id="file" role="tabpanel" aria-labelledby="tab-file"><div class="wrap">
+  <div class="source">
+    <label class="btn primary" for="pick">음악 파일 열기</label>
+    <input id="pick" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac" hidden>
+    <div class="drop" id="drop">또는 파일을 여기로 끌어 놓기 · mp3, m4a, wav</div>
+    <button class="btn" id="demo">데모 곡</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="readout">
+    <div>
+      <div class="now"><div class="chord" id="nowChord">–</div><div class="next">다음<b id="nextChord">–</b></div></div>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div>
+      <div class="strip" id="strip" title="누르면 그 위치로 이동"></div>
+      <div class="transport">
+        <button class="play" id="play" aria-label="재생"><svg viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg></button>
+        <span id="time">0:00 / 0:00</span>
+        <span class="mini" id="miniChord"></span>
+      </div>
+      <audio id="audio" preload="auto"></audio>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="ctl"><span>조옮김</span><div class="row">
+      <button class="btn icon" id="tDown" aria-label="반음 내리기">−</button>
+      <span class="tp" id="tpLabel">원래 키</span>
+      <button class="btn icon" id="tUp" aria-label="반음 올리기">+</button></div></div>
+    <div class="ctl"><span>코드 종류</span><div class="seg" id="vocab">
+      <button aria-pressed="true" data-v="basic">기본 (장·단)</button>
+      <button aria-pressed="false" data-v="full">자세히 (7·sus·dim)</button></div></div>
+    <div class="ctl"><span>템포 (BPM)</span><div class="seg" id="tempo"></div></div>
+    <div class="ctl"><span>1마디 시작</span><div class="row">
+      <button class="btn icon" id="offL" aria-label="한 박 앞으로">‹</button>
+      <button class="btn icon" id="offR" aria-label="한 박 뒤로">›</button></div></div>
+    <div class="actions">
+      <button class="btn" id="edit" aria-pressed="false">코드 고치기</button>
+      <button class="btn" id="undo" disabled>되돌리기</button>
+      <button class="btn" id="copy">복사</button>
+      <button class="btn" id="save">.txt 저장</button>
+      <button class="btn" id="saveImg">이미지 저장</button>
+    </div>
+  </div>
+
+  <div class="chart" id="chart"></div>
+  <p class="note">자동으로 딴 초안입니다. 보컬·드럼이 큰 곡이나 텐션이 많은 곡은 틀린 곳이 생기니 귀로 확인하며 고쳐 쓰세요. 파일은 이 기기 안에서만 분석되고 어디에도 올라가지 않습니다.</p>
+</div></section>
+
+<section id="live" role="tabpanel" aria-labelledby="tab-live" hidden><div class="wrap">
+  <div class="source">
+    <button class="btn primary" id="micBtn">마이크 켜기</button>
+    <div class="seg" id="vocabLive">
+      <button aria-pressed="true" data-v="basic">기본</button>
+      <button aria-pressed="false" data-v="full">자세히</button></div>
+    <div class="status" id="micStatus">켜면 주변에서 들리는 음악이나 직접 치는 악기의 코드를 실시간으로 보여 줍니다. 소리가 끊기면 N.C.(코드 없음)로 표시됩니다.</div>
+  </div>
+  <div class="stage">
+    <div>
+      <div class="now"><div class="chord" id="liveChord">–</div></div>
+      <div class="ctl" style="margin-top:14px"><span>소리 크기</span><div class="meter"><i id="lvl"></i></div></div>
+      <div class="ctl" style="margin-top:10px"><span>확신도</span><div class="meter"><i id="conf"></i></div></div>
+    </div>
+    <div>
+      <div class="pcs" id="pcs"></div>
+    </div>
+  </div>
+  <div class="ctl"><span>지금까지 들린 코드</span><div class="history" id="history"></div></div>
+  <div id="micWarn"></div>
+  <p class="note">마이크를 쓸 때는 브라우저의 소음 제거·자동 음량을 꺼서 음악이 그대로 들어오게 합니다. 스피커 가까이, 조용한 곳에서 가장 잘 맞습니다.</p>
+</div></section>
+</main>
+
+<!-- 코드 따기 · 한 파일 오프라인판 · 인터넷 없이 이 파일만으로 동작합니다. 고치려면 저장소의 src/를 수정하고 npm run build -->
+<script type="text/plain" id="worker-src">
+const __m_src_dsp_fft_js = (() => {
+// Iterative radix-2 FFT for real input, using the "pack N reals into N/2
+// complex values" trick so a frame costs one complex FFT of half the size.
+
+const cache = new Map();
+
+/** Returns a reusable FFT for frames of length n (power of two, >= 4). */
+function getFFT(n) {
+  let f = cache.get(n);
+  if (!f) {
+    f = new RealFFT(n);
+    cache.set(n, f);
+  }
+  return f;
+}
+
+class RealFFT {
+  constructor(n) {
+    if (n < 4 || (n & (n - 1)) !== 0) throw new Error(`FFT size must be a power of two >= 4, got ${n}`);
+    this.n = n;
+    const h = n >> 1;
+    this.h = h;
+    // Bit-reversal permutation for the half-size complex FFT.
+    this.rev = new Uint32Array(h);
+    const bits = Math.log2(h);
+    for (let i = 0; i < h; i++) {
+      let r = 0;
+      for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+      this.rev[i] = r;
+    }
+    // Twiddles for the complex FFT of size h.
+    this.cosH = new Float64Array(h >> 1);
+    this.sinH = new Float64Array(h >> 1);
+    for (let i = 0; i < h >> 1; i++) {
+      this.cosH[i] = Math.cos((-2 * Math.PI * i) / h);
+      this.sinH[i] = Math.sin((-2 * Math.PI * i) / h);
+    }
+    // Twiddles for the final real-split step (size n).
+    this.cosN = new Float64Array(h);
+    this.sinN = new Float64Array(h);
+    for (let i = 0; i < h; i++) {
+      this.cosN[i] = Math.cos((-2 * Math.PI * i) / n);
+      this.sinN[i] = Math.sin((-2 * Math.PI * i) / n);
+    }
+    this.re = new Float64Array(h);
+    this.im = new Float64Array(h);
+  }
+
+  /**
+   * Magnitude spectrum of a real frame.
+   * @param {ArrayLike<number>} x  length n (already windowed)
+   * @param {Float32Array} out     length n/2 + 1, receives |X[k]|
+   */
+  magnitudes(x, out) {
+    const { h, rev, re, im } = this;
+    for (let i = 0; i < h; i++) {
+      const j = rev[i];
+      re[j] = x[2 * i];
+      im[j] = x[2 * i + 1];
+    }
+    // Complex radix-2 butterflies.
+    for (let size = 2; size <= h; size <<= 1) {
+      const half = size >> 1;
+      const step = h / size;
+      for (let start = 0; start < h; start += size) {
+        for (let k = 0; k < half; k++) {
+          const wr = this.cosH[k * step];
+          const wi = this.sinH[k * step];
+          const a = start + k;
+          const b = a + half;
+          const tr = re[b] * wr - im[b] * wi;
+          const ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr;
+          im[b] = im[a] - ti;
+          re[a] += tr;
+          im[a] += ti;
+        }
+      }
+    }
+    // Split the half-size result into the spectrum of the real signal.
+    out[0] = Math.abs(re[0] + im[0]);
+    out[h] = Math.abs(re[0] - im[0]);
+    for (let k = 1; k < h; k++) {
+      const ar = re[k], ai = im[k];
+      const br = re[h - k], bi = -im[h - k];
+      const er = 0.5 * (ar + br), ei = 0.5 * (ai + bi);
+      const orr = 0.5 * (ai - bi), oi = -0.5 * (ar - br);
+      const wr = this.cosN[k], wi = this.sinN[k];
+      const xr = er + orr * wr - oi * wi;
+      const xi = ei + orr * wi + oi * wr;
+      out[k] = Math.hypot(xr, xi);
+    }
+    return out;
+  }
+}
+
+/** Periodic Hann window. */
+function hann(n) {
+  const w = new Float32Array(n);
+  for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n);
+  return w;
+}
+
+return { getFFT, RealFFT, hann };
+})();
+
+const __m_src_dsp_spectrum_js = (() => {
+// Short-time spectral peaks → tuning estimate → semitone spectrogram.
+//
+// We keep only spectral peaks (with sub-bin interpolation) rather than every
+// FFT bin. Each peak is placed on a fractional MIDI pitch, which makes tuning
+// estimation exact and keeps window leakage and broadband noise out of the
+// pitch-class profile (the idea behind HPCP, Gómez 2006).
+
+const { getFFT, hann } = __m_src_dsp_fft_js;
+
+const MIDI_LO = 24; // C1, 32.7 Hz
+const MIDI_HI = 107; // B7, 3951 Hz
+const NBINS = MIDI_HI - MIDI_LO + 1; // 84 semitones, index 0 = C1
+
+const hzToMidi = (f) => 12 * Math.log2(f / 440) + 69;
+const midiToHz = (m) => 440 * 2 ** ((m - 69) / 12);
+
+const windows = new Map();
+function windowFor(n) {
+  let w = windows.get(n);
+  if (!w) windows.set(n, (w = hann(n)));
+  return w;
+}
+
+/**
+ * Picks spectral peaks from one magnitude frame.
+ * @param {Float32Array} mag   |X[k]|, length n/2+1
+ * @param {number} binHz       sr / n
+ * @returns {{p: Float32Array, a: Float32Array}} fractional MIDI pitch and amplitude per peak
+ */
+function pickPeaks(mag, binHz, { fmin = 38, fmax = 5000, maxPeaks = 60, floorDb = -60, guard = 3 } = {}) {
+  const kLo = Math.max(guard, Math.floor(fmin / binHz));
+  const kHi = Math.min(mag.length - 1 - guard, Math.ceil(fmax / binHz));
+  let max = 0;
+  for (let k = kLo; k <= kHi; k++) if (mag[k] > max) max = mag[k];
+  if (max <= 0) return { p: new Float32Array(0), a: new Float32Array(0) };
+  const thr = max * 10 ** (floorDb / 20);
+  const cand = [];
+  for (let k = kLo; k <= kHi; k++) {
+    const v = mag[k];
+    if (v < thr) continue;
+    let isMax = true;
+    for (let d = 1; d <= guard; d++) {
+      if (mag[k - d] > v || mag[k + d] >= v) { isMax = false; break; }
+    }
+    if (!isMax) continue;
+    // Parabolic interpolation on log magnitude.
+    const al = Math.log(mag[k - 1] + 1e-12), be = Math.log(v + 1e-12), ga = Math.log(mag[k + 1] + 1e-12);
+    const den = al - 2 * be + ga;
+    const d = den < 0 ? (0.5 * (al - ga)) / den : 0;
+    const f = (k + d) * binHz;
+    const amp = Math.exp(be - 0.25 * (al - ga) * d);
+    cand.push([hzToMidi(f), amp]);
+  }
+  if (cand.length > maxPeaks) {
+    cand.sort((x, y) => y[1] - x[1]);
+    cand.length = maxPeaks;
+  }
+  const p = new Float32Array(cand.length), a = new Float32Array(cand.length);
+  cand.forEach(([pp, aa], i) => { p[i] = pp; a[i] = aa; });
+  return { p, a };
+}
+
+/**
+ * Runs an STFT over the signal and returns the spectral peaks of each frame.
+ * Frame i is centred on sample i*hop.
+ */
+function extractPeaks(signal, sr, { n = 8192, hop = 2048, onProgress } = {}) {
+  const fft = getFFT(n);
+  const win = windowFor(n);
+  const buf = new Float32Array(n);
+  const mag = new Float32Array(n / 2 + 1);
+  const nFrames = Math.floor(signal.length / hop) + 1;
+  const frames = new Array(nFrames);
+  const rms = new Float32Array(nFrames);
+  const half = n / 2;
+  const binHz = sr / n;
+  for (let i = 0; i < nFrames; i++) {
+    const start = i * hop - half;
+    let e = 0;
+    for (let j = 0; j < n; j++) {
+      const s = start + j;
+      const v = s >= 0 && s < signal.length ? signal[s] : 0;
+      e += v * v;
+      buf[j] = v * win[j];
+    }
+    rms[i] = Math.sqrt(e / n);
+    fft.magnitudes(buf, mag);
+    frames[i] = pickPeaks(mag, binHz);
+    if (onProgress && (i & 63) === 0) onProgress(i / nFrames);
+  }
+  return { frames, rms, hop, sr, n, times: Float32Array.from({ length: nFrames }, (_, i) => (i * hop) / sr) };
+}
+
+/**
+ * Global tuning offset in semitones (-0.5..0.5): the amplitude-weighted
+ * circular mean of every peak's distance from the nearest equal-tempered pitch.
+ */
+function estimateTuning(frames) {
+  let c = 0, s = 0;
+  for (const { p, a } of frames) {
+    for (let i = 0; i < p.length; i++) {
+      if (p[i] < 40 || p[i] > 100) continue;
+      const ang = 2 * Math.PI * (p[i] - Math.round(p[i]));
+      c += a[i] * Math.cos(ang);
+      s += a[i] * Math.sin(ang);
+    }
+  }
+  if (c === 0 && s === 0) return 0;
+  return Math.atan2(s, c) / (2 * Math.PI);
+}
+
+/** Adds one frame's peaks to a semitone vector (length NBINS), linear split between neighbours. */
+function accumulatePeaks(p, a, tuning, out) {
+  for (let i = 0; i < p.length; i++) {
+    const x = p[i] - tuning - MIDI_LO;
+    if (x < 0 || x > NBINS - 1) continue;
+    const lo = Math.floor(x);
+    const fr = x - lo;
+    out[lo] += a[i] * (1 - fr);
+    if (lo + 1 < NBINS) out[lo + 1] += a[i] * fr;
+  }
+  return out;
+}
+
+/** Semitone spectrogram: one Float32Array(NBINS) per frame. */
+function semitoneSpectrogram(frames, tuning) {
+  return frames.map(({ p, a }) => accumulatePeaks(p, a, tuning, new Float32Array(NBINS)));
+}
+
+return { MIDI_LO, MIDI_HI, NBINS, hzToMidi, midiToHz, pickPeaks, extractPeaks, estimateTuning, accumulatePeaks, semitoneSpectrogram };
+})();
+
+const __m_src_dsp_chroma_js = (() => {
+// Semitone spectrogram → harmonic enhancement → treble and bass chroma.
+
+const { NBINS, MIDI_LO } = __m_src_dsp_spectrum_js;
+
+function median(arr, len) {
+  const a = arr.subarray(0, len).sort();
+  return len & 1 ? a[len >> 1] : 0.5 * (a[(len >> 1) - 1] + a[len >> 1]);
+}
+
+/**
+ * Median-filter harmonic/percussive separation (Fitzgerald 2010) applied to
+ * the semitone spectrogram: sustained partials survive, drum hits that smear
+ * across many pitches for one frame are suppressed by a soft mask.
+ */
+function harmonicMask(spec, { timeRadius = 4, freqRadius = 6 } = {}) {
+  const T = spec.length;
+  const tmp = new Float32Array(2 * Math.max(timeRadius, freqRadius) + 1);
+  const out = new Array(T);
+  for (let t = 0; t < T; t++) {
+    const row = spec[t];
+    const o = new Float32Array(NBINS);
+    for (let m = 0; m < NBINS; m++) {
+      const v = row[m];
+      if (v === 0) continue;
+      let len = 0;
+      for (let d = -timeRadius; d <= timeRadius; d++) {
+        const tt = Math.min(T - 1, Math.max(0, t + d));
+        tmp[len++] = spec[tt][m];
+      }
+      const h = median(tmp, len);
+      len = 0;
+      for (let d = -freqRadius; d <= freqRadius; d++) {
+        const mm = m + d;
+        tmp[len++] = mm >= 0 && mm < NBINS ? row[mm] : 0;
+      }
+      const p = median(tmp, len);
+      const h2 = h * h, p2 = p * p;
+      o[m] = h2 + p2 > 0 ? (v * h2) / (h2 + p2) : 0;
+    }
+    out[t] = o;
+  }
+  return out;
+}
+
+// Pitch-range weights (index = semitone bin, 0 = C1).
+function ramp(midi, a, b, c, d) {
+  if (midi <= a || midi >= d) return 0;
+  if (midi < b) return 0.5 - 0.5 * Math.cos((Math.PI * (midi - a)) / (b - a));
+  if (midi <= c) return 1;
+  return 0.5 + 0.5 * Math.cos((Math.PI * (midi - c)) / (d - c));
+}
+const TREBLE_W = Float32Array.from({ length: NBINS }, (_, i) => ramp(i + MIDI_LO, 40, 52, 84, 100));
+const BASS_W = Float32Array.from({ length: NBINS }, (_, i) => ramp(i + MIDI_LO, 26, 30, 47, 56));
+
+/**
+ * Log-compresses one semitone frame (relative to its own maximum) and folds it
+ * into 12-bin treble and bass chroma. Index 0 = C.
+ */
+function frameChroma(row, compression = 100) {
+  let max = 0;
+  for (let m = 0; m < NBINS; m++) if (row[m] > max) max = row[m];
+  const treble = new Float32Array(12), bass = new Float32Array(12);
+  if (max <= 0) return { treble, bass };
+  const g = compression / max;
+  for (let m = 0; m < NBINS; m++) {
+    if (row[m] <= 0) continue;
+    const v = Math.log1p(g * row[m]);
+    const pc = m % 12; // MIDI_LO is a C
+    treble[pc] += TREBLE_W[m] * v;
+    bass[pc] += BASS_W[m] * v;
+  }
+  return { treble, bass };
+}
+
+function chromagram(spec) {
+  const treble = new Array(spec.length), bass = new Array(spec.length);
+  for (let t = 0; t < spec.length; t++) {
+    const c = frameChroma(spec[t]);
+    treble[t] = c.treble;
+    bass[t] = c.bass;
+  }
+  return { treble, bass };
+}
+
+return { harmonicMask, TREBLE_W, BASS_W, frameChroma, chromagram };
+})();
+
+const __m_src_dsp_beats_js = (() => {
+// Onset envelope, global tempo and dynamic-programming beat tracking
+// (Ellis 2007, "Beat Tracking by Dynamic Programming").
+
+const { getFFT, hann } = __m_src_dsp_fft_js;
+
+/** Spectral-flux onset strength. Returns {env, fps}. */
+function onsetEnvelope(signal, sr, { n = 1024, hop = 256, onProgress } = {}) {
+  const fft = getFFT(n);
+  const win = hann(n);
+  const buf = new Float32Array(n);
+  const half = n / 2;
+  const kMax = Math.min(half, Math.round((8000 * n) / sr));
+  let prev = new Float32Array(kMax + 1);
+  let cur = new Float32Array(kMax + 1);
+  const mag = new Float32Array(half + 1);
+  const T = Math.floor(signal.length / hop) + 1;
+  const flux = new Float32Array(T);
+  for (let t = 0; t < T; t++) {
+    const start = t * hop - half;
+    for (let j = 0; j < n; j++) {
+      const s = start + j;
+      buf[j] = s >= 0 && s < signal.length ? signal[s] * win[j] : 0;
+    }
+    fft.magnitudes(buf, mag);
+    let f = 0;
+    for (let k = 1; k <= kMax; k++) {
+      cur[k] = Math.log1p(100 * mag[k]);
+      if (t > 0) {
+        const d = cur[k] - prev[k];
+        if (d > 0) f += d;
+      }
+    }
+    flux[t] = f / kMax;
+    [prev, cur] = [cur, prev];
+    if (onProgress && (t & 255) === 0) onProgress(t / T);
+  }
+  // Remove the slowly varying part (~0.4 s moving average), keep positive part.
+  const fps = sr / hop;
+  const w = Math.max(1, Math.round(0.2 * fps));
+  const env = new Float32Array(T);
+  let acc = 0;
+  const cs = new Float64Array(T + 1);
+  for (let t = 0; t < T; t++) cs[t + 1] = cs[t] + flux[t];
+  for (let t = 0; t < T; t++) {
+    const a = Math.max(0, t - w), b = Math.min(T, t + w + 1);
+    const mean = (cs[b] - cs[a]) / (b - a);
+    env[t] = Math.max(0, flux[t] - mean);
+    acc += env[t] * env[t];
+  }
+  const std = Math.sqrt(acc / T) || 1;
+  for (let t = 0; t < T; t++) env[t] /= std;
+  return { env, fps };
+}
+
+/**
+ * Global tempo from the autocorrelation of the onset envelope, weighted by a
+ * log-normal prior around 110 BPM. Returns {bpm, period} (period in frames).
+ */
+function estimateTempo(env, fps, { minBpm = 50, maxBpm = 210, centerBpm = 110, octaveStd = 1.0 } = {}) {
+  const T = env.length;
+  const lagMin = Math.max(1, Math.floor((60 * fps) / maxBpm));
+  const lagMax = Math.min(T - 1, Math.ceil((60 * fps) / minBpm));
+  if (lagMax <= lagMin + 2) return { bpm: 120, period: (60 * fps) / 120 };
+  const acMax = Math.min(T - 1, 2 * lagMax + 2);
+  const ac = new Float64Array(acMax + 1);
+  for (let lag = lagMin - 1; lag <= acMax; lag++) {
+    let s = 0;
+    for (let t = lag; t < T; t++) s += env[t] * env[t - lag];
+    ac[lag] = s / (T - lag);
+  }
+  // Each lag also collects evidence from its double (metrical support).
+  let best = lagMin, bestScore = -Infinity;
+  const score = (lag) => {
+    const bpm = (60 * fps) / lag;
+    const prior = Math.exp(-0.5 * (Math.log2(bpm / centerBpm) / octaveStd) ** 2);
+    const dbl = 2 * lag <= acMax ? ac[2 * lag] : 0;
+    return prior * (ac[lag] + 0.5 * dbl);
+  };
+  for (let lag = lagMin; lag <= lagMax; lag++) {
+    const s = score(lag);
+    if (s > bestScore) { bestScore = s; best = lag; }
+  }
+  // Parabolic refinement of the peak position.
+  let period = best;
+  if (best > lagMin && best < lagMax) {
+    const a = score(best - 1), b = bestScore, c = score(best + 1);
+    const den = a - 2 * b + c;
+    if (den < 0) period = best + (0.5 * (a - c)) / den;
+  }
+  return { bpm: (60 * fps) / period, period };
+}
+
+/** Dynamic-programming beat tracker. Returns beat times in seconds. */
+function trackBeats(env, fps, period, { tightness = 100 } = {}) {
+  const T = env.length;
+  if (T < 4) return [];
+  // Smooth the onset envelope with a Gaussian ~period/16 wide.
+  const sig = Math.max(1, period / 16);
+  const r = Math.ceil(3 * sig);
+  const local = new Float64Array(T);
+  for (let t = 0; t < T; t++) {
+    let s = 0;
+    for (let d = -r; d <= r; d++) {
+      const tt = t + d;
+      if (tt >= 0 && tt < T) s += env[tt] * Math.exp(-0.5 * (d / sig) ** 2);
+    }
+    local[t] = s;
+  }
+  const cum = new Float64Array(T);
+  const back = new Int32Array(T).fill(-1);
+  const lo = Math.round(period / 2), hi = Math.round(2 * period);
+  for (let t = 0; t < T; t++) {
+    let best = -Infinity, arg = -1;
+    for (let tau = t - hi; tau <= t - lo; tau++) {
+      if (tau < 0) continue;
+      const c = cum[tau] - tightness * Math.log((t - tau) / period) ** 2;
+      if (c > best) { best = c; arg = tau; }
+    }
+    cum[t] = local[t] + (arg >= 0 ? best : 0);
+    back[t] = arg;
+  }
+  // Last beat: the latest local maximum of cum that is at least half the median peak.
+  const peaks = [];
+  for (let t = 1; t < T - 1; t++) if (cum[t] > cum[t - 1] && cum[t] >= cum[t + 1]) peaks.push(t);
+  if (!peaks.length) return [];
+  const vals = peaks.map((t) => cum[t]).sort((a, b) => a - b);
+  const med = vals[vals.length >> 1];
+  let last = peaks[peaks.length - 1];
+  for (let i = peaks.length - 1; i >= 0; i--) if (cum[peaks[i]] >= 0.5 * med) { last = peaks[i]; break; }
+  const beats = [];
+  for (let t = last; t >= 0; t = back[t]) beats.push(t);
+  beats.reverse();
+  // Trim weak beats at both ends (silence before/after the music).
+  let mean = 0;
+  for (const b of beats) mean += local[b];
+  mean /= beats.length;
+  let a = 0, b = beats.length;
+  while (a < b && local[beats[a]] < 0.1 * mean) a++;
+  while (b > a && local[beats[b - 1]] < 0.1 * mean) b--;
+  return beats.slice(a, b).map((t) => t / fps);
+}
+
+/**
+ * Turns beat times into analysis cells covering [0, duration): one cell per
+ * beat, with the head/tail and any long gaps split at roughly the beat period.
+ */
+function beatGrid(beats, duration, periodSec) {
+  const p = Math.min(Math.max(periodSec || 0.5, 0.25), 1.2);
+  const pts = [0];
+  const push = (x) => { if (x - pts[pts.length - 1] > 0.05 && x < duration - 0.05) pts.push(x); };
+  const fill = (from, to) => {
+    const k = Math.round((to - from) / p);
+    for (let i = 1; i < k; i++) push(from + ((to - from) * i) / k);
+  };
+  if (beats.length) {
+    // Extend the grid backwards from the first beat.
+    const head = [];
+    for (let x = beats[0] - p; x > 0.05; x -= p) head.push(x);
+    head.reverse().forEach(push);
+    for (const b of beats) {
+      const last = pts[pts.length - 1];
+      if (b - last > 1.6 * p) fill(last, b);
+      push(b);
+    }
+  }
+  for (let x = pts[pts.length - 1] + p; x < duration - 0.05; x += p) push(x);
+  pts.push(duration);
+  return pts;
+}
+
+return { onsetEnvelope, estimateTempo, trackBeats, beatGrid };
+})();
+
+const __m_src_dsp_chords_js = (() => {
+// Chord templates, per-cell scoring and HMM (Viterbi) smoothing.
+
+const QUALITIES = {
+  maj: { intervals: [0, 4, 7], penalty: 0 },
+  min: { intervals: [0, 3, 7], penalty: 0 },
+  // Small penalties let a plain triad win a near-tie against a richer chord.
+  '7': { intervals: [0, 4, 7, 10], penalty: 0.005 },
+  maj7: { intervals: [0, 4, 7, 11], penalty: 0.005 },
+  m7: { intervals: [0, 3, 7, 10], penalty: 0.005 },
+  sus4: { intervals: [0, 5, 7], penalty: 0.01 },
+  dim: { intervals: [0, 3, 6], penalty: 0.015 },
+  aug: { intervals: [0, 4, 8], penalty: 0.015 },
+};
+
+const VOCABS = {
+  basic: ['maj', 'min'],
+  full: ['maj', 'min', '7', 'maj7', 'm7', 'sus4', 'dim', 'aug'],
+};
+
+const NO_CHORD = { root: -1, quality: 'N' };
+
+// Default parameters, tuned on the synthetic tests (test/accuracy.test.js).
+const DEFAULTS = {
+  harmonicDecay: 0.15, // weight of the 3rd harmonic (fifth above) in templates
+  bassWeight: 0.25, // bonus when the bass chroma agrees with the chord root
+  noChordScore: 0.15, // correlation a chord must beat to be preferred over N
+  silenceRatio: 0.06, // cells quieter than this × the loud level are N
+  sharpness: 14, // emission log-likelihood = sharpness × score
+  stay: 0.93, // HMM self-transition probability per (half-beat) cell
+};
+
+function zscore(v) {
+  const n = v.length;
+  let m = 0;
+  for (let i = 0; i < n; i++) m += v[i];
+  m /= n;
+  let s = 0;
+  const o = new Float32Array(n);
+  for (let i = 0; i < n; i++) { o[i] = v[i] - m; s += o[i] * o[i]; }
+  s = Math.sqrt(s);
+  if (s > 0) for (let i = 0; i < n; i++) o[i] /= s;
+  return o;
+}
+
+/** Template for one chord: chord tones plus a little of each tone's fifth (3rd harmonic). */
+function template(root, intervals, harmonicDecay = DEFAULTS.harmonicDecay) {
+  const t = new Float32Array(12);
+  for (const iv of intervals) {
+    t[(root + iv) % 12] += 1;
+    t[(root + iv + 7) % 12] += harmonicDecay;
+  }
+  return zscore(t);
+}
+
+/** The chord states for a vocabulary: index 0 is N (no chord). */
+function chordStates(vocab = 'basic', params = DEFAULTS) {
+  const states = [{ ...NO_CHORD, tpl: null, penalty: 0 }];
+  for (const q of VOCABS[vocab] || VOCABS.basic) {
+    const { intervals, penalty } = QUALITIES[q];
+    for (let r = 0; r < 12; r++) states.push({ root: r, quality: q, tpl: template(r, intervals, params.harmonicDecay), penalty });
+  }
+  return states;
+}
+
+/**
+ * Score of every chord state for one cell.
+ * @param {Float32Array} treble 12-bin chroma
+ * @param {Float32Array} bass   12-bin chroma
+ * @param {number} level        cell loudness relative to the track's loud level (0..1+)
+ */
+function scoreCell(treble, bass, level, states, params = DEFAULTS) {
+  const z = zscore(treble);
+  let bmax = 0;
+  for (let i = 0; i < 12; i++) if (bass[i] > bmax) bmax = bass[i];
+  const out = new Float32Array(states.length);
+  const silent = level < params.silenceRatio;
+  for (let s = 0; s < states.length; s++) {
+    const st = states[s];
+    if (!st.tpl) {
+      out[s] = silent ? 2 : params.noChordScore;
+      continue;
+    }
+    let r = 0;
+    for (let i = 0; i < 12; i++) r += z[i] * st.tpl[i];
+    const b = bmax > 0 ? bass[st.root] / bmax : 0;
+    out[s] = r + params.bassWeight * b - st.penalty - (silent ? 2 : 0);
+  }
+  return out;
+}
+
+/** Viterbi decoding with a "stay or jump anywhere" transition model. */
+function viterbi(scores, params = DEFAULTS) {
+  const T = scores.length;
+  if (!T) return [];
+  const S = scores[0].length;
+  const k = params.sharpness;
+  const stay = Math.log(params.stay);
+  const jump = Math.log((1 - params.stay) / (S - 1));
+  let prev = new Float64Array(S);
+  for (let s = 0; s < S; s++) prev[s] = k * scores[0][s];
+  const back = [];
+  for (let t = 1; t < T; t++) {
+    let bestPrev = 0;
+    for (let s = 1; s < S; s++) if (prev[s] > prev[bestPrev]) bestPrev = s;
+    const cur = new Float64Array(S);
+    const bp = new Int16Array(S);
+    for (let s = 0; s < S; s++) {
+      const a = prev[s] + stay;
+      const b = prev[bestPrev] + jump;
+      if (a >= b) { cur[s] = a; bp[s] = s; } else { cur[s] = b; bp[s] = bestPrev; }
+      cur[s] += k * scores[t][s];
+    }
+    back.push(bp);
+    prev = cur;
+  }
+  let s = 0;
+  for (let i = 1; i < S; i++) if (prev[i] > prev[s]) s = i;
+  const path = new Int32Array(T);
+  path[T - 1] = s;
+  for (let t = T - 1; t > 0; t--) { s = back[t - 1][s]; path[t - 1] = s; }
+  return path;
+}
+
+/** Collapses a per-cell state path into [{start, end, root, quality}] segments. */
+function toSegments(path, cellTimes, states) {
+  const segs = [];
+  for (let i = 0; i < path.length; i++) {
+    const st = states[path[i]];
+    const last = segs[segs.length - 1];
+    if (last && last.root === st.root && last.quality === st.quality) last.end = cellTimes[i + 1];
+    else segs.push({ start: cellTimes[i], end: cellTimes[i + 1], root: st.root, quality: st.quality });
+  }
+  return segs;
+}
+
+return { QUALITIES, VOCABS, NO_CHORD, DEFAULTS, template, chordStates, scoreCell, viterbi, toSegments };
+})();
+
+const __m_src_dsp_key_js = (() => {
+// Key estimation: Krumhansl–Kessler profile correlation on the pitch-class
+// distribution, refined by the chords actually heard: how much of the song is
+// diatonic to the key, and how much time the tonic chord gets (first and last
+// chords count extra).
+
+const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+// Diatonic chords as [interval above tonic, 'maj'|'min'].
+const DIATONIC = {
+  major: [[0, 'maj'], [2, 'min'], [4, 'min'], [5, 'maj'], [7, 'maj'], [9, 'min']],
+  // natural minor plus the major V of harmonic minor
+  minor: [[0, 'min'], [3, 'maj'], [5, 'min'], [7, 'min'], [7, 'maj'], [8, 'maj'], [10, 'maj']],
+};
+
+const FAMILY = { maj: 'maj', '7': 'maj', maj7: 'maj', aug: 'maj', sus4: 'maj', min: 'min', m7: 'min', dim: 'min' };
+
+function corr(a, b) {
+  let ma = 0, mb = 0;
+  for (let i = 0; i < 12; i++) { ma += a[i]; mb += b[i]; }
+  ma /= 12; mb /= 12;
+  let s = 0, sa = 0, sb = 0;
+  for (let i = 0; i < 12; i++) {
+    const x = a[i] - ma, y = b[i] - mb;
+    s += x * y; sa += x * x; sb += y * y;
+  }
+  return sa && sb ? s / Math.sqrt(sa * sb) : 0;
+}
+
+/**
+ * @param {ArrayLike<number>} profile  12-bin pitch-class weight of the whole track
+ * @param {Array<{start,end,root,quality}>} segments  decoded chords (optional)
+ * @returns {{tonic:number, mode:'major'|'minor', confidence:number}}
+ */
+function estimateKey(profile, segments = []) {
+  const chords = segments.filter((s) => s.root >= 0 && s.end > s.start);
+  const total = chords.reduce((a, s) => a + s.end - s.start, 0);
+  const first = chords[0], last = chords[chords.length - 1];
+  const cands = [];
+  for (const mode of ['major', 'minor']) {
+    const base = mode === 'major' ? MAJOR : MINOR;
+    const tonicFamily = mode === 'major' ? 'maj' : 'min';
+    for (let t = 0; t < 12; t++) {
+      const rotated = Array.from({ length: 12 }, (_, i) => base[(i - t + 12) % 12]);
+      let score = corr(profile, rotated);
+      if (total > 0) {
+        let diatonic = 0, tonic = 0;
+        for (const s of chords) {
+          const d = s.end - s.start;
+          const iv = (s.root - t + 12) % 12;
+          const fam = FAMILY[s.quality];
+          if (DIATONIC[mode].some(([i, f]) => i === iv && f === fam)) diatonic += d;
+          if (iv === 0 && fam === tonicFamily) tonic += d;
+        }
+        score += 1.0 * (diatonic / total) + 0.4 * (tonic / total);
+        const isTonic = (s) => s && s.root === t && FAMILY[s.quality] === tonicFamily;
+        if (isTonic(first)) score += 0.05;
+        if (isTonic(last)) score += 0.05;
+      }
+      cands.push({ tonic: t, mode, score });
+    }
+  }
+  cands.sort((a, b) => b.score - a.score);
+  return { tonic: cands[0].tonic, mode: cands[0].mode, confidence: Math.max(0, cands[0].score - cands[1].score) };
+}
+
+return { estimateKey };
+})();
+
+const __m_src_dsp_analyze_js = (() => {
+// Full-track analysis: PCM → beat-synchronous chroma → chords and key.
+// No DOM here: the same code runs in a Web Worker and under `node --test`.
+
+const { extractPeaks, estimateTuning, semitoneSpectrogram } = __m_src_dsp_spectrum_js;
+const { harmonicMask, chromagram } = __m_src_dsp_chroma_js;
+const { onsetEnvelope, estimateTempo, trackBeats, beatGrid } = __m_src_dsp_beats_js;
+const { chordStates, scoreCell, viterbi, toSegments, DEFAULTS } = __m_src_dsp_chords_js;
+const { estimateKey } = __m_src_dsp_key_js;
+
+/**
+ * Feature extraction (the slow part). The result is plain data, so it can be
+ * posted from a worker and decoded again with another vocabulary.
+ * @param {Float32Array} pcm mono samples
+ * @param {number} sr        sample rate (22050 recommended)
+ */
+function extractFeatures(pcm, sr, { onProgress = () => {} } = {}) {
+  const duration = pcm.length / sr;
+  const peaks = extractPeaks(pcm, sr, { hop: 1024, onProgress: (p) => onProgress(0.6 * p) });
+  const tuning = estimateTuning(peaks.frames);
+  const spec = harmonicMask(semitoneSpectrogram(peaks.frames, tuning));
+  const { treble, bass } = chromagram(spec);
+  onProgress(0.65);
+  const { env, fps } = onsetEnvelope(pcm, sr, { onProgress: (p) => onProgress(0.65 + 0.3 * p) });
+  const { bpm, period } = estimateTempo(env, fps);
+  const beats = trackBeats(env, fps, period);
+  // Beat grid for bars; chords are decoded on half beats so a change between
+  // beats (or a tracker locked at half tempo) still lands in its own cell.
+  const grid = beatGrid(beats, duration, period / fps);
+  const cells = [];
+  for (let i = 0; i < grid.length - 1; i++) cells.push(grid[i], (grid[i] + grid[i + 1]) / 2);
+  cells.push(duration);
+
+  // Average frames into cells. Frame i is centred at peaks.times[i].
+  const nCells = cells.length - 1;
+  const cTreble = [], cBass = [], cRms = new Float32Array(nCells);
+  let f = 0;
+  for (let c = 0; c < nCells; c++) {
+    const tr = new Float32Array(12), ba = new Float32Array(12);
+    let cnt = 0, e = 0;
+    while (f < peaks.times.length && peaks.times[f] < cells[c]) f++;
+    let g = f;
+    for (; g < peaks.times.length && peaks.times[g] < cells[c + 1]; g++, cnt++) {
+      for (let i = 0; i < 12; i++) { tr[i] += treble[g][i]; ba[i] += bass[g][i]; }
+      e += peaks.rms[g] * peaks.rms[g];
+    }
+    if (!cnt) {
+      // Cell shorter than one hop: use the nearest frame.
+      const n = Math.min(peaks.times.length - 1, Math.round(((cells[c] + cells[c + 1]) / 2) * sr / peaks.hop));
+      tr.set(treble[n]); ba.set(bass[n]); e = peaks.rms[n] ** 2; cnt = 1;
+    }
+    for (let i = 0; i < 12; i++) { tr[i] /= cnt; ba[i] /= cnt; }
+    cTreble.push(tr); cBass.push(ba);
+    cRms[c] = Math.sqrt(e / cnt);
+  }
+  // Loudness relative to the 90th percentile cell.
+  const sorted = Array.from(cRms).sort((a, b) => a - b);
+  const loud = sorted[Math.floor(0.9 * (sorted.length - 1))] || 1;
+  const level = Array.from(cRms, (v) => v / loud);
+  onProgress(1);
+  return {
+    duration,
+    tuningCents: Math.round(tuning * 100),
+    bpm: Math.round(bpm),
+    beats,
+    grid,
+    cells,
+    treble: cTreble.map((a) => Array.from(a)),
+    bass: cBass.map((a) => Array.from(a)),
+    level,
+  };
+}
+
+/** Chords and key from features. Cheap: runs again when the vocabulary changes. */
+function decode(features, { vocab = 'basic', params = DEFAULTS } = {}) {
+  const states = chordStates(vocab, params);
+  const scores = features.treble.map((t, i) => scoreCell(t, features.bass[i], features.level[i], states, params));
+  const path = viterbi(scores, params);
+  const segments = toSegments(path, features.cells, states);
+  // Pitch-class profile of the track (loud cells count more), treble plus bass.
+  const profile = new Float32Array(12);
+  features.treble.forEach((t, i) => {
+    const w = Math.min(1, features.level[i]) * (features.cells[i + 1] - features.cells[i]);
+    let tm = 0, bm = 0;
+    for (let k = 0; k < 12; k++) { tm = Math.max(tm, t[k]); bm = Math.max(bm, features.bass[i][k]); }
+    for (let k = 0; k < 12; k++) profile[k] += w * ((tm ? t[k] / tm : 0) + 0.5 * (bm ? features.bass[i][k] / bm : 0));
+  });
+  const key = estimateKey(profile, segments);
+  return { segments, key };
+}
+
+function analyze(pcm, sr, opts = {}) {
+  const features = extractFeatures(pcm, sr, opts);
+  return { features, ...decode(features, opts) };
+}
+
+return { extractFeatures, decode, analyze };
+})();
+
+const __m_src_worker_js = (() => {
+// Runs the slow feature extraction off the main thread.
+const { extractFeatures } = __m_src_dsp_analyze_js;
+
+self.onmessage = (e) => {
+  const { pcm, sr } = e.data;
+  try {
+    let last = 0;
+    const features = extractFeatures(pcm, sr, {
+      onProgress: (p) => {
+        if (p - last >= 0.02 || p === 1) {
+          last = p;
+          self.postMessage({ type: 'progress', value: p });
+        }
+      },
+    });
+    self.postMessage({ type: 'done', features });
+  } catch (err) {
+    self.postMessage({ type: 'error', message: String(err?.message || err) });
+  }
+};
+
+return {  };
+})();
+</script>
+<script type="module">
+const __m_src_dsp_fft_js = (() => {
+// Iterative radix-2 FFT for real input, using the "pack N reals into N/2
+// complex values" trick so a frame costs one complex FFT of half the size.
+
+const cache = new Map();
+
+/** Returns a reusable FFT for frames of length n (power of two, >= 4). */
+function getFFT(n) {
+  let f = cache.get(n);
+  if (!f) {
+    f = new RealFFT(n);
+    cache.set(n, f);
+  }
+  return f;
+}
+
+class RealFFT {
+  constructor(n) {
+    if (n < 4 || (n & (n - 1)) !== 0) throw new Error(`FFT size must be a power of two >= 4, got ${n}`);
+    this.n = n;
+    const h = n >> 1;
+    this.h = h;
+    // Bit-reversal permutation for the half-size complex FFT.
+    this.rev = new Uint32Array(h);
+    const bits = Math.log2(h);
+    for (let i = 0; i < h; i++) {
+      let r = 0;
+      for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+      this.rev[i] = r;
+    }
+    // Twiddles for the complex FFT of size h.
+    this.cosH = new Float64Array(h >> 1);
+    this.sinH = new Float64Array(h >> 1);
+    for (let i = 0; i < h >> 1; i++) {
+      this.cosH[i] = Math.cos((-2 * Math.PI * i) / h);
+      this.sinH[i] = Math.sin((-2 * Math.PI * i) / h);
+    }
+    // Twiddles for the final real-split step (size n).
+    this.cosN = new Float64Array(h);
+    this.sinN = new Float64Array(h);
+    for (let i = 0; i < h; i++) {
+      this.cosN[i] = Math.cos((-2 * Math.PI * i) / n);
+      this.sinN[i] = Math.sin((-2 * Math.PI * i) / n);
+    }
+    this.re = new Float64Array(h);
+    this.im = new Float64Array(h);
+  }
+
+  /**
+   * Magnitude spectrum of a real frame.
+   * @param {ArrayLike<number>} x  length n (already windowed)
+   * @param {Float32Array} out     length n/2 + 1, receives |X[k]|
+   */
+  magnitudes(x, out) {
+    const { h, rev, re, im } = this;
+    for (let i = 0; i < h; i++) {
+      const j = rev[i];
+      re[j] = x[2 * i];
+      im[j] = x[2 * i + 1];
+    }
+    // Complex radix-2 butterflies.
+    for (let size = 2; size <= h; size <<= 1) {
+      const half = size >> 1;
+      const step = h / size;
+      for (let start = 0; start < h; start += size) {
+        for (let k = 0; k < half; k++) {
+          const wr = this.cosH[k * step];
+          const wi = this.sinH[k * step];
+          const a = start + k;
+          const b = a + half;
+          const tr = re[b] * wr - im[b] * wi;
+          const ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr;
+          im[b] = im[a] - ti;
+          re[a] += tr;
+          im[a] += ti;
+        }
+      }
+    }
+    // Split the half-size result into the spectrum of the real signal.
+    out[0] = Math.abs(re[0] + im[0]);
+    out[h] = Math.abs(re[0] - im[0]);
+    for (let k = 1; k < h; k++) {
+      const ar = re[k], ai = im[k];
+      const br = re[h - k], bi = -im[h - k];
+      const er = 0.5 * (ar + br), ei = 0.5 * (ai + bi);
+      const orr = 0.5 * (ai - bi), oi = -0.5 * (ar - br);
+      const wr = this.cosN[k], wi = this.sinN[k];
+      const xr = er + orr * wr - oi * wi;
+      const xi = ei + orr * wi + oi * wr;
+      out[k] = Math.hypot(xr, xi);
+    }
+    return out;
+  }
+}
+
+/** Periodic Hann window. */
+function hann(n) {
+  const w = new Float32Array(n);
+  for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n);
+  return w;
+}
+
+return { getFFT, RealFFT, hann };
+})();
+
+const __m_src_dsp_spectrum_js = (() => {
+// Short-time spectral peaks → tuning estimate → semitone spectrogram.
+//
+// We keep only spectral peaks (with sub-bin interpolation) rather than every
+// FFT bin. Each peak is placed on a fractional MIDI pitch, which makes tuning
+// estimation exact and keeps window leakage and broadband noise out of the
+// pitch-class profile (the idea behind HPCP, Gómez 2006).
+
+const { getFFT, hann } = __m_src_dsp_fft_js;
+
+const MIDI_LO = 24; // C1, 32.7 Hz
+const MIDI_HI = 107; // B7, 3951 Hz
+const NBINS = MIDI_HI - MIDI_LO + 1; // 84 semitones, index 0 = C1
+
+const hzToMidi = (f) => 12 * Math.log2(f / 440) + 69;
+const midiToHz = (m) => 440 * 2 ** ((m - 69) / 12);
+
+const windows = new Map();
+function windowFor(n) {
+  let w = windows.get(n);
+  if (!w) windows.set(n, (w = hann(n)));
+  return w;
+}
+
+/**
+ * Picks spectral peaks from one magnitude frame.
+ * @param {Float32Array} mag   |X[k]|, length n/2+1
+ * @param {number} binHz       sr / n
+ * @returns {{p: Float32Array, a: Float32Array}} fractional MIDI pitch and amplitude per peak
+ */
+function pickPeaks(mag, binHz, { fmin = 38, fmax = 5000, maxPeaks = 60, floorDb = -60, guard = 3 } = {}) {
+  const kLo = Math.max(guard, Math.floor(fmin / binHz));
+  const kHi = Math.min(mag.length - 1 - guard, Math.ceil(fmax / binHz));
+  let max = 0;
+  for (let k = kLo; k <= kHi; k++) if (mag[k] > max) max = mag[k];
+  if (max <= 0) return { p: new Float32Array(0), a: new Float32Array(0) };
+  const thr = max * 10 ** (floorDb / 20);
+  const cand = [];
+  for (let k = kLo; k <= kHi; k++) {
+    const v = mag[k];
+    if (v < thr) continue;
+    let isMax = true;
+    for (let d = 1; d <= guard; d++) {
+      if (mag[k - d] > v || mag[k + d] >= v) { isMax = false; break; }
+    }
+    if (!isMax) continue;
+    // Parabolic interpolation on log magnitude.
+    const al = Math.log(mag[k - 1] + 1e-12), be = Math.log(v + 1e-12), ga = Math.log(mag[k + 1] + 1e-12);
+    const den = al - 2 * be + ga;
+    const d = den < 0 ? (0.5 * (al - ga)) / den : 0;
+    const f = (k + d) * binHz;
+    const amp = Math.exp(be - 0.25 * (al - ga) * d);
+    cand.push([hzToMidi(f), amp]);
+  }
+  if (cand.length > maxPeaks) {
+    cand.sort((x, y) => y[1] - x[1]);
+    cand.length = maxPeaks;
+  }
+  const p = new Float32Array(cand.length), a = new Float32Array(cand.length);
+  cand.forEach(([pp, aa], i) => { p[i] = pp; a[i] = aa; });
+  return { p, a };
+}
+
+/**
+ * Runs an STFT over the signal and returns the spectral peaks of each frame.
+ * Frame i is centred on sample i*hop.
+ */
+function extractPeaks(signal, sr, { n = 8192, hop = 2048, onProgress } = {}) {
+  const fft = getFFT(n);
+  const win = windowFor(n);
+  const buf = new Float32Array(n);
+  const mag = new Float32Array(n / 2 + 1);
+  const nFrames = Math.floor(signal.length / hop) + 1;
+  const frames = new Array(nFrames);
+  const rms = new Float32Array(nFrames);
+  const half = n / 2;
+  const binHz = sr / n;
+  for (let i = 0; i < nFrames; i++) {
+    const start = i * hop - half;
+    let e = 0;
+    for (let j = 0; j < n; j++) {
+      const s = start + j;
+      const v = s >= 0 && s < signal.length ? signal[s] : 0;
+      e += v * v;
+      buf[j] = v * win[j];
+    }
+    rms[i] = Math.sqrt(e / n);
+    fft.magnitudes(buf, mag);
+    frames[i] = pickPeaks(mag, binHz);
+    if (onProgress && (i & 63) === 0) onProgress(i / nFrames);
+  }
+  return { frames, rms, hop, sr, n, times: Float32Array.from({ length: nFrames }, (_, i) => (i * hop) / sr) };
+}
+
+/**
+ * Global tuning offset in semitones (-0.5..0.5): the amplitude-weighted
+ * circular mean of every peak's distance from the nearest equal-tempered pitch.
+ */
+function estimateTuning(frames) {
+  let c = 0, s = 0;
+  for (const { p, a } of frames) {
+    for (let i = 0; i < p.length; i++) {
+      if (p[i] < 40 || p[i] > 100) continue;
+      const ang = 2 * Math.PI * (p[i] - Math.round(p[i]));
+      c += a[i] * Math.cos(ang);
+      s += a[i] * Math.sin(ang);
+    }
+  }
+  if (c === 0 && s === 0) return 0;
+  return Math.atan2(s, c) / (2 * Math.PI);
+}
+
+/** Adds one frame's peaks to a semitone vector (length NBINS), linear split between neighbours. */
+function accumulatePeaks(p, a, tuning, out) {
+  for (let i = 0; i < p.length; i++) {
+    const x = p[i] - tuning - MIDI_LO;
+    if (x < 0 || x > NBINS - 1) continue;
+    const lo = Math.floor(x);
+    const fr = x - lo;
+    out[lo] += a[i] * (1 - fr);
+    if (lo + 1 < NBINS) out[lo + 1] += a[i] * fr;
+  }
+  return out;
+}
+
+/** Semitone spectrogram: one Float32Array(NBINS) per frame. */
+function semitoneSpectrogram(frames, tuning) {
+  return frames.map(({ p, a }) => accumulatePeaks(p, a, tuning, new Float32Array(NBINS)));
+}
+
+return { MIDI_LO, MIDI_HI, NBINS, hzToMidi, midiToHz, pickPeaks, extractPeaks, estimateTuning, accumulatePeaks, semitoneSpectrogram };
+})();
+
+const __m_src_dsp_chroma_js = (() => {
+// Semitone spectrogram → harmonic enhancement → treble and bass chroma.
+
+const { NBINS, MIDI_LO } = __m_src_dsp_spectrum_js;
+
+function median(arr, len) {
+  const a = arr.subarray(0, len).sort();
+  return len & 1 ? a[len >> 1] : 0.5 * (a[(len >> 1) - 1] + a[len >> 1]);
+}
+
+/**
+ * Median-filter harmonic/percussive separation (Fitzgerald 2010) applied to
+ * the semitone spectrogram: sustained partials survive, drum hits that smear
+ * across many pitches for one frame are suppressed by a soft mask.
+ */
+function harmonicMask(spec, { timeRadius = 4, freqRadius = 6 } = {}) {
+  const T = spec.length;
+  const tmp = new Float32Array(2 * Math.max(timeRadius, freqRadius) + 1);
+  const out = new Array(T);
+  for (let t = 0; t < T; t++) {
+    const row = spec[t];
+    const o = new Float32Array(NBINS);
+    for (let m = 0; m < NBINS; m++) {
+      const v = row[m];
+      if (v === 0) continue;
+      let len = 0;
+      for (let d = -timeRadius; d <= timeRadius; d++) {
+        const tt = Math.min(T - 1, Math.max(0, t + d));
+        tmp[len++] = spec[tt][m];
+      }
+      const h = median(tmp, len);
+      len = 0;
+      for (let d = -freqRadius; d <= freqRadius; d++) {
+        const mm = m + d;
+        tmp[len++] = mm >= 0 && mm < NBINS ? row[mm] : 0;
+      }
+      const p = median(tmp, len);
+      const h2 = h * h, p2 = p * p;
+      o[m] = h2 + p2 > 0 ? (v * h2) / (h2 + p2) : 0;
+    }
+    out[t] = o;
+  }
+  return out;
+}
+
+// Pitch-range weights (index = semitone bin, 0 = C1).
+function ramp(midi, a, b, c, d) {
+  if (midi <= a || midi >= d) return 0;
+  if (midi < b) return 0.5 - 0.5 * Math.cos((Math.PI * (midi - a)) / (b - a));
+  if (midi <= c) return 1;
+  return 0.5 + 0.5 * Math.cos((Math.PI * (midi - c)) / (d - c));
+}
+const TREBLE_W = Float32Array.from({ length: NBINS }, (_, i) => ramp(i + MIDI_LO, 40, 52, 84, 100));
+const BASS_W = Float32Array.from({ length: NBINS }, (_, i) => ramp(i + MIDI_LO, 26, 30, 47, 56));
+
+/**
+ * Log-compresses one semitone frame (relative to its own maximum) and folds it
+ * into 12-bin treble and bass chroma. Index 0 = C.
+ */
+function frameChroma(row, compression = 100) {
+  let max = 0;
+  for (let m = 0; m < NBINS; m++) if (row[m] > max) max = row[m];
+  const treble = new Float32Array(12), bass = new Float32Array(12);
+  if (max <= 0) return { treble, bass };
+  const g = compression / max;
+  for (let m = 0; m < NBINS; m++) {
+    if (row[m] <= 0) continue;
+    const v = Math.log1p(g * row[m]);
+    const pc = m % 12; // MIDI_LO is a C
+    treble[pc] += TREBLE_W[m] * v;
+    bass[pc] += BASS_W[m] * v;
+  }
+  return { treble, bass };
+}
+
+function chromagram(spec) {
+  const treble = new Array(spec.length), bass = new Array(spec.length);
+  for (let t = 0; t < spec.length; t++) {
+    const c = frameChroma(spec[t]);
+    treble[t] = c.treble;
+    bass[t] = c.bass;
+  }
+  return { treble, bass };
+}
+
+return { harmonicMask, TREBLE_W, BASS_W, frameChroma, chromagram };
+})();
+
+const __m_src_dsp_beats_js = (() => {
+// Onset envelope, global tempo and dynamic-programming beat tracking
+// (Ellis 2007, "Beat Tracking by Dynamic Programming").
+
+const { getFFT, hann } = __m_src_dsp_fft_js;
+
+/** Spectral-flux onset strength. Returns {env, fps}. */
+function onsetEnvelope(signal, sr, { n = 1024, hop = 256, onProgress } = {}) {
+  const fft = getFFT(n);
+  const win = hann(n);
+  const buf = new Float32Array(n);
+  const half = n / 2;
+  const kMax = Math.min(half, Math.round((8000 * n) / sr));
+  let prev = new Float32Array(kMax + 1);
+  let cur = new Float32Array(kMax + 1);
+  const mag = new Float32Array(half + 1);
+  const T = Math.floor(signal.length / hop) + 1;
+  const flux = new Float32Array(T);
+  for (let t = 0; t < T; t++) {
+    const start = t * hop - half;
+    for (let j = 0; j < n; j++) {
+      const s = start + j;
+      buf[j] = s >= 0 && s < signal.length ? signal[s] * win[j] : 0;
+    }
+    fft.magnitudes(buf, mag);
+    let f = 0;
+    for (let k = 1; k <= kMax; k++) {
+      cur[k] = Math.log1p(100 * mag[k]);
+      if (t > 0) {
+        const d = cur[k] - prev[k];
+        if (d > 0) f += d;
+      }
+    }
+    flux[t] = f / kMax;
+    [prev, cur] = [cur, prev];
+    if (onProgress && (t & 255) === 0) onProgress(t / T);
+  }
+  // Remove the slowly varying part (~0.4 s moving average), keep positive part.
+  const fps = sr / hop;
+  const w = Math.max(1, Math.round(0.2 * fps));
+  const env = new Float32Array(T);
+  let acc = 0;
+  const cs = new Float64Array(T + 1);
+  for (let t = 0; t < T; t++) cs[t + 1] = cs[t] + flux[t];
+  for (let t = 0; t < T; t++) {
+    const a = Math.max(0, t - w), b = Math.min(T, t + w + 1);
+    const mean = (cs[b] - cs[a]) / (b - a);
+    env[t] = Math.max(0, flux[t] - mean);
+    acc += env[t] * env[t];
+  }
+  const std = Math.sqrt(acc / T) || 1;
+  for (let t = 0; t < T; t++) env[t] /= std;
+  return { env, fps };
+}
+
+/**
+ * Global tempo from the autocorrelation of the onset envelope, weighted by a
+ * log-normal prior around 110 BPM. Returns {bpm, period} (period in frames).
+ */
+function estimateTempo(env, fps, { minBpm = 50, maxBpm = 210, centerBpm = 110, octaveStd = 1.0 } = {}) {
+  const T = env.length;
+  const lagMin = Math.max(1, Math.floor((60 * fps) / maxBpm));
+  const lagMax = Math.min(T - 1, Math.ceil((60 * fps) / minBpm));
+  if (lagMax <= lagMin + 2) return { bpm: 120, period: (60 * fps) / 120 };
+  const acMax = Math.min(T - 1, 2 * lagMax + 2);
+  const ac = new Float64Array(acMax + 1);
+  for (let lag = lagMin - 1; lag <= acMax; lag++) {
+    let s = 0;
+    for (let t = lag; t < T; t++) s += env[t] * env[t - lag];
+    ac[lag] = s / (T - lag);
+  }
+  // Each lag also collects evidence from its double (metrical support).
+  let best = lagMin, bestScore = -Infinity;
+  const score = (lag) => {
+    const bpm = (60 * fps) / lag;
+    const prior = Math.exp(-0.5 * (Math.log2(bpm / centerBpm) / octaveStd) ** 2);
+    const dbl = 2 * lag <= acMax ? ac[2 * lag] : 0;
+    return prior * (ac[lag] + 0.5 * dbl);
+  };
+  for (let lag = lagMin; lag <= lagMax; lag++) {
+    const s = score(lag);
+    if (s > bestScore) { bestScore = s; best = lag; }
+  }
+  // Parabolic refinement of the peak position.
+  let period = best;
+  if (best > lagMin && best < lagMax) {
+    const a = score(best - 1), b = bestScore, c = score(best + 1);
+    const den = a - 2 * b + c;
+    if (den < 0) period = best + (0.5 * (a - c)) / den;
+  }
+  return { bpm: (60 * fps) / period, period };
+}
+
+/** Dynamic-programming beat tracker. Returns beat times in seconds. */
+function trackBeats(env, fps, period, { tightness = 100 } = {}) {
+  const T = env.length;
+  if (T < 4) return [];
+  // Smooth the onset envelope with a Gaussian ~period/16 wide.
+  const sig = Math.max(1, period / 16);
+  const r = Math.ceil(3 * sig);
+  const local = new Float64Array(T);
+  for (let t = 0; t < T; t++) {
+    let s = 0;
+    for (let d = -r; d <= r; d++) {
+      const tt = t + d;
+      if (tt >= 0 && tt < T) s += env[tt] * Math.exp(-0.5 * (d / sig) ** 2);
+    }
+    local[t] = s;
+  }
+  const cum = new Float64Array(T);
+  const back = new Int32Array(T).fill(-1);
+  const lo = Math.round(period / 2), hi = Math.round(2 * period);
+  for (let t = 0; t < T; t++) {
+    let best = -Infinity, arg = -1;
+    for (let tau = t - hi; tau <= t - lo; tau++) {
+      if (tau < 0) continue;
+      const c = cum[tau] - tightness * Math.log((t - tau) / period) ** 2;
+      if (c > best) { best = c; arg = tau; }
+    }
+    cum[t] = local[t] + (arg >= 0 ? best : 0);
+    back[t] = arg;
+  }
+  // Last beat: the latest local maximum of cum that is at least half the median peak.
+  const peaks = [];
+  for (let t = 1; t < T - 1; t++) if (cum[t] > cum[t - 1] && cum[t] >= cum[t + 1]) peaks.push(t);
+  if (!peaks.length) return [];
+  const vals = peaks.map((t) => cum[t]).sort((a, b) => a - b);
+  const med = vals[vals.length >> 1];
+  let last = peaks[peaks.length - 1];
+  for (let i = peaks.length - 1; i >= 0; i--) if (cum[peaks[i]] >= 0.5 * med) { last = peaks[i]; break; }
+  const beats = [];
+  for (let t = last; t >= 0; t = back[t]) beats.push(t);
+  beats.reverse();
+  // Trim weak beats at both ends (silence before/after the music).
+  let mean = 0;
+  for (const b of beats) mean += local[b];
+  mean /= beats.length;
+  let a = 0, b = beats.length;
+  while (a < b && local[beats[a]] < 0.1 * mean) a++;
+  while (b > a && local[beats[b - 1]] < 0.1 * mean) b--;
+  return beats.slice(a, b).map((t) => t / fps);
+}
+
+/**
+ * Turns beat times into analysis cells covering [0, duration): one cell per
+ * beat, with the head/tail and any long gaps split at roughly the beat period.
+ */
+function beatGrid(beats, duration, periodSec) {
+  const p = Math.min(Math.max(periodSec || 0.5, 0.25), 1.2);
+  const pts = [0];
+  const push = (x) => { if (x - pts[pts.length - 1] > 0.05 && x < duration - 0.05) pts.push(x); };
+  const fill = (from, to) => {
+    const k = Math.round((to - from) / p);
+    for (let i = 1; i < k; i++) push(from + ((to - from) * i) / k);
+  };
+  if (beats.length) {
+    // Extend the grid backwards from the first beat.
+    const head = [];
+    for (let x = beats[0] - p; x > 0.05; x -= p) head.push(x);
+    head.reverse().forEach(push);
+    for (const b of beats) {
+      const last = pts[pts.length - 1];
+      if (b - last > 1.6 * p) fill(last, b);
+      push(b);
+    }
+  }
+  for (let x = pts[pts.length - 1] + p; x < duration - 0.05; x += p) push(x);
+  pts.push(duration);
+  return pts;
+}
+
+return { onsetEnvelope, estimateTempo, trackBeats, beatGrid };
+})();
+
+const __m_src_dsp_chords_js = (() => {
+// Chord templates, per-cell scoring and HMM (Viterbi) smoothing.
+
+const QUALITIES = {
+  maj: { intervals: [0, 4, 7], penalty: 0 },
+  min: { intervals: [0, 3, 7], penalty: 0 },
+  // Small penalties let a plain triad win a near-tie against a richer chord.
+  '7': { intervals: [0, 4, 7, 10], penalty: 0.005 },
+  maj7: { intervals: [0, 4, 7, 11], penalty: 0.005 },
+  m7: { intervals: [0, 3, 7, 10], penalty: 0.005 },
+  sus4: { intervals: [0, 5, 7], penalty: 0.01 },
+  dim: { intervals: [0, 3, 6], penalty: 0.015 },
+  aug: { intervals: [0, 4, 8], penalty: 0.015 },
+};
+
+const VOCABS = {
+  basic: ['maj', 'min'],
+  full: ['maj', 'min', '7', 'maj7', 'm7', 'sus4', 'dim', 'aug'],
+};
+
+const NO_CHORD = { root: -1, quality: 'N' };
+
+// Default parameters, tuned on the synthetic tests (test/accuracy.test.js).
+const DEFAULTS = {
+  harmonicDecay: 0.15, // weight of the 3rd harmonic (fifth above) in templates
+  bassWeight: 0.25, // bonus when the bass chroma agrees with the chord root
+  noChordScore: 0.15, // correlation a chord must beat to be preferred over N
+  silenceRatio: 0.06, // cells quieter than this × the loud level are N
+  sharpness: 14, // emission log-likelihood = sharpness × score
+  stay: 0.93, // HMM self-transition probability per (half-beat) cell
+};
+
+function zscore(v) {
+  const n = v.length;
+  let m = 0;
+  for (let i = 0; i < n; i++) m += v[i];
+  m /= n;
+  let s = 0;
+  const o = new Float32Array(n);
+  for (let i = 0; i < n; i++) { o[i] = v[i] - m; s += o[i] * o[i]; }
+  s = Math.sqrt(s);
+  if (s > 0) for (let i = 0; i < n; i++) o[i] /= s;
+  return o;
+}
+
+/** Template for one chord: chord tones plus a little of each tone's fifth (3rd harmonic). */
+function template(root, intervals, harmonicDecay = DEFAULTS.harmonicDecay) {
+  const t = new Float32Array(12);
+  for (const iv of intervals) {
+    t[(root + iv) % 12] += 1;
+    t[(root + iv + 7) % 12] += harmonicDecay;
+  }
+  return zscore(t);
+}
+
+/** The chord states for a vocabulary: index 0 is N (no chord). */
+function chordStates(vocab = 'basic', params = DEFAULTS) {
+  const states = [{ ...NO_CHORD, tpl: null, penalty: 0 }];
+  for (const q of VOCABS[vocab] || VOCABS.basic) {
+    const { intervals, penalty } = QUALITIES[q];
+    for (let r = 0; r < 12; r++) states.push({ root: r, quality: q, tpl: template(r, intervals, params.harmonicDecay), penalty });
+  }
+  return states;
+}
+
+/**
+ * Score of every chord state for one cell.
+ * @param {Float32Array} treble 12-bin chroma
+ * @param {Float32Array} bass   12-bin chroma
+ * @param {number} level        cell loudness relative to the track's loud level (0..1+)
+ */
+function scoreCell(treble, bass, level, states, params = DEFAULTS) {
+  const z = zscore(treble);
+  let bmax = 0;
+  for (let i = 0; i < 12; i++) if (bass[i] > bmax) bmax = bass[i];
+  const out = new Float32Array(states.length);
+  const silent = level < params.silenceRatio;
+  for (let s = 0; s < states.length; s++) {
+    const st = states[s];
+    if (!st.tpl) {
+      out[s] = silent ? 2 : params.noChordScore;
+      continue;
+    }
+    let r = 0;
+    for (let i = 0; i < 12; i++) r += z[i] * st.tpl[i];
+    const b = bmax > 0 ? bass[st.root] / bmax : 0;
+    out[s] = r + params.bassWeight * b - st.penalty - (silent ? 2 : 0);
+  }
+  return out;
+}
+
+/** Viterbi decoding with a "stay or jump anywhere" transition model. */
+function viterbi(scores, params = DEFAULTS) {
+  const T = scores.length;
+  if (!T) return [];
+  const S = scores[0].length;
+  const k = params.sharpness;
+  const stay = Math.log(params.stay);
+  const jump = Math.log((1 - params.stay) / (S - 1));
+  let prev = new Float64Array(S);
+  for (let s = 0; s < S; s++) prev[s] = k * scores[0][s];
+  const back = [];
+  for (let t = 1; t < T; t++) {
+    let bestPrev = 0;
+    for (let s = 1; s < S; s++) if (prev[s] > prev[bestPrev]) bestPrev = s;
+    const cur = new Float64Array(S);
+    const bp = new Int16Array(S);
+    for (let s = 0; s < S; s++) {
+      const a = prev[s] + stay;
+      const b = prev[bestPrev] + jump;
+      if (a >= b) { cur[s] = a; bp[s] = s; } else { cur[s] = b; bp[s] = bestPrev; }
+      cur[s] += k * scores[t][s];
+    }
+    back.push(bp);
+    prev = cur;
+  }
+  let s = 0;
+  for (let i = 1; i < S; i++) if (prev[i] > prev[s]) s = i;
+  const path = new Int32Array(T);
+  path[T - 1] = s;
+  for (let t = T - 1; t > 0; t--) { s = back[t - 1][s]; path[t - 1] = s; }
+  return path;
+}
+
+/** Collapses a per-cell state path into [{start, end, root, quality}] segments. */
+function toSegments(path, cellTimes, states) {
+  const segs = [];
+  for (let i = 0; i < path.length; i++) {
+    const st = states[path[i]];
+    const last = segs[segs.length - 1];
+    if (last && last.root === st.root && last.quality === st.quality) last.end = cellTimes[i + 1];
+    else segs.push({ start: cellTimes[i], end: cellTimes[i + 1], root: st.root, quality: st.quality });
+  }
+  return segs;
+}
+
+return { QUALITIES, VOCABS, NO_CHORD, DEFAULTS, template, chordStates, scoreCell, viterbi, toSegments };
+})();
+
+const __m_src_dsp_key_js = (() => {
+// Key estimation: Krumhansl–Kessler profile correlation on the pitch-class
+// distribution, refined by the chords actually heard: how much of the song is
+// diatonic to the key, and how much time the tonic chord gets (first and last
+// chords count extra).
+
+const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+// Diatonic chords as [interval above tonic, 'maj'|'min'].
+const DIATONIC = {
+  major: [[0, 'maj'], [2, 'min'], [4, 'min'], [5, 'maj'], [7, 'maj'], [9, 'min']],
+  // natural minor plus the major V of harmonic minor
+  minor: [[0, 'min'], [3, 'maj'], [5, 'min'], [7, 'min'], [7, 'maj'], [8, 'maj'], [10, 'maj']],
+};
+
+const FAMILY = { maj: 'maj', '7': 'maj', maj7: 'maj', aug: 'maj', sus4: 'maj', min: 'min', m7: 'min', dim: 'min' };
+
+function corr(a, b) {
+  let ma = 0, mb = 0;
+  for (let i = 0; i < 12; i++) { ma += a[i]; mb += b[i]; }
+  ma /= 12; mb /= 12;
+  let s = 0, sa = 0, sb = 0;
+  for (let i = 0; i < 12; i++) {
+    const x = a[i] - ma, y = b[i] - mb;
+    s += x * y; sa += x * x; sb += y * y;
+  }
+  return sa && sb ? s / Math.sqrt(sa * sb) : 0;
+}
+
+/**
+ * @param {ArrayLike<number>} profile  12-bin pitch-class weight of the whole track
+ * @param {Array<{start,end,root,quality}>} segments  decoded chords (optional)
+ * @returns {{tonic:number, mode:'major'|'minor', confidence:number}}
+ */
+function estimateKey(profile, segments = []) {
+  const chords = segments.filter((s) => s.root >= 0 && s.end > s.start);
+  const total = chords.reduce((a, s) => a + s.end - s.start, 0);
+  const first = chords[0], last = chords[chords.length - 1];
+  const cands = [];
+  for (const mode of ['major', 'minor']) {
+    const base = mode === 'major' ? MAJOR : MINOR;
+    const tonicFamily = mode === 'major' ? 'maj' : 'min';
+    for (let t = 0; t < 12; t++) {
+      const rotated = Array.from({ length: 12 }, (_, i) => base[(i - t + 12) % 12]);
+      let score = corr(profile, rotated);
+      if (total > 0) {
+        let diatonic = 0, tonic = 0;
+        for (const s of chords) {
+          const d = s.end - s.start;
+          const iv = (s.root - t + 12) % 12;
+          const fam = FAMILY[s.quality];
+          if (DIATONIC[mode].some(([i, f]) => i === iv && f === fam)) diatonic += d;
+          if (iv === 0 && fam === tonicFamily) tonic += d;
+        }
+        score += 1.0 * (diatonic / total) + 0.4 * (tonic / total);
+        const isTonic = (s) => s && s.root === t && FAMILY[s.quality] === tonicFamily;
+        if (isTonic(first)) score += 0.05;
+        if (isTonic(last)) score += 0.05;
+      }
+      cands.push({ tonic: t, mode, score });
+    }
+  }
+  cands.sort((a, b) => b.score - a.score);
+  return { tonic: cands[0].tonic, mode: cands[0].mode, confidence: Math.max(0, cands[0].score - cands[1].score) };
+}
+
+return { estimateKey };
+})();
+
+const __m_src_dsp_analyze_js = (() => {
+// Full-track analysis: PCM → beat-synchronous chroma → chords and key.
+// No DOM here: the same code runs in a Web Worker and under `node --test`.
+
+const { extractPeaks, estimateTuning, semitoneSpectrogram } = __m_src_dsp_spectrum_js;
+const { harmonicMask, chromagram } = __m_src_dsp_chroma_js;
+const { onsetEnvelope, estimateTempo, trackBeats, beatGrid } = __m_src_dsp_beats_js;
+const { chordStates, scoreCell, viterbi, toSegments, DEFAULTS } = __m_src_dsp_chords_js;
+const { estimateKey } = __m_src_dsp_key_js;
+
+/**
+ * Feature extraction (the slow part). The result is plain data, so it can be
+ * posted from a worker and decoded again with another vocabulary.
+ * @param {Float32Array} pcm mono samples
+ * @param {number} sr        sample rate (22050 recommended)
+ */
+function extractFeatures(pcm, sr, { onProgress = () => {} } = {}) {
+  const duration = pcm.length / sr;
+  const peaks = extractPeaks(pcm, sr, { hop: 1024, onProgress: (p) => onProgress(0.6 * p) });
+  const tuning = estimateTuning(peaks.frames);
+  const spec = harmonicMask(semitoneSpectrogram(peaks.frames, tuning));
+  const { treble, bass } = chromagram(spec);
+  onProgress(0.65);
+  const { env, fps } = onsetEnvelope(pcm, sr, { onProgress: (p) => onProgress(0.65 + 0.3 * p) });
+  const { bpm, period } = estimateTempo(env, fps);
+  const beats = trackBeats(env, fps, period);
+  // Beat grid for bars; chords are decoded on half beats so a change between
+  // beats (or a tracker locked at half tempo) still lands in its own cell.
+  const grid = beatGrid(beats, duration, period / fps);
+  const cells = [];
+  for (let i = 0; i < grid.length - 1; i++) cells.push(grid[i], (grid[i] + grid[i + 1]) / 2);
+  cells.push(duration);
+
+  // Average frames into cells. Frame i is centred at peaks.times[i].
+  const nCells = cells.length - 1;
+  const cTreble = [], cBass = [], cRms = new Float32Array(nCells);
+  let f = 0;
+  for (let c = 0; c < nCells; c++) {
+    const tr = new Float32Array(12), ba = new Float32Array(12);
+    let cnt = 0, e = 0;
+    while (f < peaks.times.length && peaks.times[f] < cells[c]) f++;
+    let g = f;
+    for (; g < peaks.times.length && peaks.times[g] < cells[c + 1]; g++, cnt++) {
+      for (let i = 0; i < 12; i++) { tr[i] += treble[g][i]; ba[i] += bass[g][i]; }
+      e += peaks.rms[g] * peaks.rms[g];
+    }
+    if (!cnt) {
+      // Cell shorter than one hop: use the nearest frame.
+      const n = Math.min(peaks.times.length - 1, Math.round(((cells[c] + cells[c + 1]) / 2) * sr / peaks.hop));
+      tr.set(treble[n]); ba.set(bass[n]); e = peaks.rms[n] ** 2; cnt = 1;
+    }
+    for (let i = 0; i < 12; i++) { tr[i] /= cnt; ba[i] /= cnt; }
+    cTreble.push(tr); cBass.push(ba);
+    cRms[c] = Math.sqrt(e / cnt);
+  }
+  // Loudness relative to the 90th percentile cell.
+  const sorted = Array.from(cRms).sort((a, b) => a - b);
+  const loud = sorted[Math.floor(0.9 * (sorted.length - 1))] || 1;
+  const level = Array.from(cRms, (v) => v / loud);
+  onProgress(1);
+  return {
+    duration,
+    tuningCents: Math.round(tuning * 100),
+    bpm: Math.round(bpm),
+    beats,
+    grid,
+    cells,
+    treble: cTreble.map((a) => Array.from(a)),
+    bass: cBass.map((a) => Array.from(a)),
+    level,
+  };
+}
+
+/** Chords and key from features. Cheap: runs again when the vocabulary changes. */
+function decode(features, { vocab = 'basic', params = DEFAULTS } = {}) {
+  const states = chordStates(vocab, params);
+  const scores = features.treble.map((t, i) => scoreCell(t, features.bass[i], features.level[i], states, params));
+  const path = viterbi(scores, params);
+  const segments = toSegments(path, features.cells, states);
+  // Pitch-class profile of the track (loud cells count more), treble plus bass.
+  const profile = new Float32Array(12);
+  features.treble.forEach((t, i) => {
+    const w = Math.min(1, features.level[i]) * (features.cells[i + 1] - features.cells[i]);
+    let tm = 0, bm = 0;
+    for (let k = 0; k < 12; k++) { tm = Math.max(tm, t[k]); bm = Math.max(bm, features.bass[i][k]); }
+    for (let k = 0; k < 12; k++) profile[k] += w * ((tm ? t[k] / tm : 0) + 0.5 * (bm ? features.bass[i][k] / bm : 0));
+  });
+  const key = estimateKey(profile, segments);
+  return { segments, key };
+}
+
+function analyze(pcm, sr, opts = {}) {
+  const features = extractFeatures(pcm, sr, opts);
+  return { features, ...decode(features, opts) };
+}
+
+return { extractFeatures, decode, analyze };
+})();
+
+const __m_src_dsp_names_js = (() => {
+// Note and chord naming: spelling follows the key (Bb in F major, A# in B major).
+
+const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const COMMON = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+// Key tonics written with sharps / flats (pitch classes).
+const SHARP_MAJOR = new Set([7, 2, 9, 4, 11, 6]); // G D A E B F#
+const FLAT_MAJOR = new Set([5, 10, 3, 8, 1]); // F Bb Eb Ab Db
+const SHARP_MINOR = new Set([4, 11, 6, 1, 8]); // Em Bm F#m C#m G#m
+const FLAT_MINOR = new Set([2, 7, 0, 5, 10, 3]); // Dm Gm Cm Fm Bbm Ebm
+
+const SUFFIX = { maj: '', min: 'm', '7': '7', maj7: 'maj7', m7: 'm7', sus4: 'sus4', dim: 'dim', aug: 'aug' };
+
+const mod12 = (x) => ((x % 12) + 12) % 12;
+
+/** Spelling table for a key ({tonic, mode}); C major / A minor use common spellings. */
+function spelling(key) {
+  if (!key) return COMMON;
+  const t = mod12(key.tonic);
+  if (key.mode === 'minor') return SHARP_MINOR.has(t) ? SHARP : FLAT_MINOR.has(t) ? FLAT : COMMON;
+  return SHARP_MAJOR.has(t) ? SHARP : FLAT_MAJOR.has(t) ? FLAT : COMMON;
+}
+
+/** Name of a key's tonic as conventionally written (Db major, not C# major; Ebm, not D#m). */
+function keyName(key) {
+  if (!key) return '';
+  const t = mod12(key.tonic);
+  const names = key.mode === 'minor'
+    ? ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
+    : ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  return names[t] + (key.mode === 'minor' ? 'm' : '');
+}
+
+function keyLabelKo(key) {
+  if (!key) return '';
+  return `${keyName(key).replace(/m$/, '')} ${key.mode === 'minor' ? '단조' : '장조'}`;
+}
+
+/** Chord label; root -1 is "no chord". */
+function chordName(root, quality, key) {
+  if (root < 0 || quality === 'N') return 'N.C.';
+  return spelling(key)[mod12(root)] + (SUFFIX[quality] ?? quality);
+}
+
+const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const QUALITY_OF = Object.fromEntries(Object.entries(SUFFIX).map(([q, s]) => [s, q]));
+
+/** Parses "C", "F#m", "Bbmaj7", "N.C." into {root, quality}. */
+function parseChord(name) {
+  if (/^(N|N\.C\.)$/i.test(name)) return { root: -1, quality: 'N' };
+  const m = /^([A-G])([#b]?)(.*)$/.exec(name);
+  if (!m || !(m[3] in QUALITY_OF)) throw new Error(`Unknown chord: ${name}`);
+  return { root: mod12(LETTER[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0)), quality: QUALITY_OF[m[3]] };
+}
+
+function transposeKey(key, semitones) {
+  return key ? { ...key, tonic: mod12(key.tonic + semitones) } : key;
+}
+
+function transposeRoot(root, semitones) {
+  return root < 0 ? root : mod12(root + semitones);
+}
+
+return { SUFFIX, spelling, keyName, keyLabelKo, chordName, parseChord, transposeKey, transposeRoot };
+})();
+
+const __m_src_dsp_bars_js = (() => {
+// Bar layout for the chord chart (4/4 assumed).
+
+/** Segment covering time t. */
+function segmentAt(segments, t) {
+  let lo = 0, hi = segments.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const s = segments[mid];
+    if (t < s.start) hi = mid - 1;
+    else if (t >= s.end) lo = mid + 1;
+    else return s;
+  }
+  return null;
+}
+
+/**
+ * Tempo trackers often lock onto the eighth-note pulse of slow songs. When the
+ * tracked tempo is fast and chords last 8+ tracked beats, count every other
+ * beat instead. Returns 1 or 2.
+ */
+function suggestBeatStep(bpm, segments, cells) {
+  if (bpm < 120) return 1;
+  const lens = [];
+  for (const s of segments) {
+    if (s.root < 0) continue;
+    let n = 0;
+    for (let i = 0; i < cells.length - 1; i++) if (cells[i] >= s.start - 1e-6 && cells[i] < s.end - 1e-6) n++;
+    if (n) lens.push(n);
+  }
+  if (lens.length < 3) return 1;
+  lens.sort((a, b) => a - b);
+  return lens[lens.length >> 1] >= 8 ? 2 : 1;
+}
+
+/**
+ * Beat times from the analysis grid. beatStep 2 counts every other cell
+ * (tracker ran at double time), 0.5 splits every cell (tracker ran at half time).
+ */
+function beatTimesFor(cells, beatStep = 1) {
+  const out = [];
+  if (beatStep === 0.5) {
+    for (let i = 0; i < cells.length - 1; i++) out.push(cells[i], (cells[i] + cells[i + 1]) / 2);
+  } else {
+    for (let i = 0; i < cells.length - 1; i += beatStep) out.push(cells[i]);
+  }
+  return out;
+}
+
+/**
+ * Where bar 1 most likely starts: chords tend to change on downbeats, so pick
+ * the offset (0..3) at which the most chord changes land on a bar line.
+ */
+function suggestOffset(cells, segments, beatStep = 1, beatsPerBar = 4) {
+  const beats = beatTimesFor(cells, beatStep);
+  if (beats.length < 2) return 0;
+  const votes = new Array(beatsPerBar).fill(0);
+  let j = 0;
+  for (const s of segments) {
+    if (s.root < 0) continue;
+    while (j < beats.length - 1 && Math.abs(beats[j + 1] - s.start) <= Math.abs(beats[j] - s.start)) j++;
+    const period = (beats[Math.min(j + 1, beats.length - 1)] - beats[Math.max(j - 1, 0)]) / 2 || 0.5;
+    if (Math.abs(beats[j] - s.start) <= 0.3 * period) votes[j % beatsPerBar] += 1;
+  }
+  let best = 0;
+  for (let o = 1; o < beatsPerBar; o++) if (votes[o] > votes[best]) best = o;
+  return best;
+}
+
+/**
+ * Bars of 4 beats, starting at beat `offset` (earlier beats form a pickup bar).
+ * @returns {Array<{start:number, end:number, beats:Array<object|null>}>} each beat holds the segment sounding at it
+ */
+function buildBars(cells, segments, { beatStep = 1, offset = 0, beatsPerBar = 4 } = {}) {
+  const beatTimes = beatTimesFor(cells, beatStep);
+  const end = cells[cells.length - 1];
+  const o = ((offset % beatsPerBar) + beatsPerBar) % beatsPerBar;
+  const bars = [];
+  const mk = (from, to) => {
+    const beats = [];
+    for (let i = from; i < to; i++) beats.push(segmentAt(segments, beatTimes[i] + 1e-3));
+    return { start: beatTimes[from], end: to < beatTimes.length ? beatTimes[to] : end, beats, times: beatTimes.slice(from, to) };
+  };
+  if (o > 0) bars.push(mk(0, Math.min(o, beatTimes.length)));
+  for (let i = o; i < beatTimes.length; i += beatsPerBar) bars.push(mk(i, Math.min(i + beatsPerBar, beatTimes.length)));
+  // Drop silent bars at the very start and end.
+  const silent = (b) => b.beats.every((s) => !s || s.root < 0);
+  while (bars.length && silent(bars[0])) bars.shift();
+  while (bars.length && silent(bars[bars.length - 1])) bars.pop();
+  return bars;
+}
+
+/** Chords that start within a bar: [{seg, beat}] (first beat always listed). */
+function barChords(bar) {
+  const out = [];
+  bar.beats.forEach((s, i) => {
+    const prev = out[out.length - 1];
+    if (!prev || prev.seg !== s) out.push({ seg: s, beat: i });
+  });
+  return out;
+}
+
+return { segmentAt, suggestBeatStep, beatTimesFor, suggestOffset, buildBars, barChords };
+})();
+
+const __m_src_demo_synth_js = (() => {
+// Small additive synthesiser that renders a chord progression with known
+// ground truth: chord pad, bass, a wandering melody (non-chord tones included)
+// and a drum kit. Used by the tests and by the "demo song" button.
+
+const { QUALITIES } = __m_src_dsp_chords_js;
+const { parseChord } = __m_src_dsp_names_js;
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const mod12 = (x) => ((x % 12) + 12) % 12;
+
+/**
+ * @param {object} o
+ * @param {Array<string|{chord:string,beats:number}>} o.progression e.g. ['C','G','Am','F']
+ * @returns {{pcm: Float32Array, sr: number, truth: Array<{start,end,root,quality}>}}
+ */
+function renderProgression({
+  progression = ['C', 'G', 'Am', 'F'],
+  beatsPerChord = 4,
+  repeats = 2,
+  bpm = 100,
+  sr = 22050,
+  tuningCents = 0,
+  leadIn = 0.5,
+  drums = true,
+  melody = true,
+  noise = 0.002,
+  seed = 1,
+} = {}) {
+  const rnd = mulberry32(seed);
+  const items = [];
+  for (let r = 0; r < repeats; r++) {
+    for (const p of progression) {
+      const { chord, beats } = typeof p === 'string' ? { chord: p, beats: beatsPerChord } : p;
+      items.push({ ...parseChord(chord), beats });
+    }
+  }
+  const spb = 60 / bpm;
+  const totalBeats = items.reduce((s, x) => s + x.beats, 0);
+  const duration = leadIn + totalBeats * spb + 1.5;
+  const pcm = new Float32Array(Math.ceil(duration * sr));
+  const tune = 2 ** (tuningCents / 1200);
+  const hz = (midi) => 440 * 2 ** ((midi - 69) / 12) * tune;
+
+  const tone = (t0, midi, amp, { dur = 1.5, decay = 0.8, harmonics = 8, tilt = 1.4 } = {}) => {
+    const f0 = hz(midi);
+    const s0 = Math.floor(t0 * sr);
+    const n = Math.min(pcm.length - s0, Math.floor(dur * sr));
+    for (let h = 1; h <= harmonics; h++) {
+      const f = f0 * h;
+      if (f > sr / 2 - 500) break;
+      const a = amp / h ** tilt;
+      const d = decay / (1 + 0.3 * (h - 1));
+      const w = (2 * Math.PI * f) / sr;
+      const ph = rnd() * 2 * Math.PI;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const env = Math.min(1, t / 0.006) * Math.exp(-t / d) * (i > n - 200 ? (n - i) / 200 : 1);
+        pcm[s0 + i] += a * env * Math.sin(w * i + ph);
+      }
+    }
+  };
+  const noiseHit = (t0, amp, decay, bright) => {
+    const s0 = Math.floor(t0 * sr);
+    const n = Math.min(pcm.length - s0, Math.floor(decay * 6 * sr));
+    let prev = 0;
+    for (let i = 0; i < n; i++) {
+      const w = rnd() * 2 - 1;
+      const v = bright ? w - prev : w; // first difference ≈ high-pass
+      prev = w;
+      pcm[s0 + i] += amp * v * Math.exp(-i / sr / decay);
+    }
+  };
+  const kick = (t0) => {
+    const s0 = Math.floor(t0 * sr);
+    const n = Math.min(pcm.length - s0, Math.floor(0.3 * sr));
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      ph += (2 * Math.PI * (45 + 110 * Math.exp(-t / 0.03))) / sr;
+      pcm[s0 + i] += 0.8 * Math.sin(ph) * Math.exp(-t / 0.12);
+    }
+  };
+
+  const truth = [];
+  if (leadIn > 0) truth.push({ start: 0, end: leadIn, root: -1, quality: 'N' });
+  let beat = 0;
+  for (const it of items) {
+    const start = leadIn + beat * spb;
+    truth.push({ start, end: start + it.beats * spb, root: it.root, quality: it.quality });
+    if (it.root >= 0) {
+      const ivs = QUALITIES[it.quality].intervals;
+      const padRoot = 55 + mod12(it.root - 55); // G3..F#4
+      const bassRoot = 36 + mod12(it.root - 36); // C2..B2
+      const scale = [0, 2, 4, 5, 7, 9, 11];
+      for (let b = 0; b < it.beats; b++) {
+        const t = start + b * spb;
+        for (const iv of ivs) tone(t, padRoot + iv, 0.12, { dur: spb + 0.05, decay: 0.9 });
+        if (b % 2 === 0) tone(t, bassRoot, 0.3, { dur: 2 * spb, decay: 0.6, harmonics: 6, tilt: 1.2 });
+        if (melody && rnd() < 0.8) {
+          // 70% chord tones, 30% scale tones relative to the chord root.
+          const iv = rnd() < 0.7 ? ivs[Math.floor(rnd() * ivs.length)] : scale[Math.floor(rnd() * scale.length)];
+          tone(t, 72 + mod12(it.root + iv - 72) + (rnd() < 0.3 ? 12 : 0), 0.1, { dur: spb, decay: 0.5, harmonics: 5, tilt: 2 });
+        }
+        if (drums) {
+          const bar = (beat + b) % 4;
+          if (bar === 0 || bar === 2) kick(t);
+          else noiseHit(t, 0.25, 0.08, false);
+          noiseHit(t, 0.08, 0.02, true);
+          noiseHit(t + spb / 2, 0.06, 0.02, true);
+        }
+      }
+    }
+    beat += it.beats;
+  }
+  truth.push({ start: leadIn + beat * spb, end: duration, root: -1, quality: 'N' });
+
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    if (noise) pcm[i] += noise * (rnd() * 2 - 1);
+    peak = Math.max(peak, Math.abs(pcm[i]));
+  }
+  if (peak > 0) for (let i = 0; i < pcm.length; i++) pcm[i] *= 0.9 / peak;
+  return { pcm, sr, truth, bpm };
+}
+
+/** 16-bit PCM WAV bytes (for saving test files). */
+function toWav(pcm, sr) {
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 32767, true);
+  return new Uint8Array(buf);
+}
+
+return { renderProgression, toWav };
+})();
+
+const __m_src_live_live_js = (() => {
+// Real-time chord detection from successive magnitude spectra (microphone).
+// Pure logic: the browser feeds it AnalyserNode frames, the tests feed it FFTs.
+
+const { pickPeaks, accumulatePeaks, NBINS } = __m_src_dsp_spectrum_js;
+const { frameChroma } = __m_src_dsp_chroma_js;
+const { chordStates, scoreCell, DEFAULTS } = __m_src_dsp_chords_js;
+
+class LiveChordDetector {
+  /**
+   * @param {object} o
+   * @param {number} o.sampleRate
+   * @param {number} o.fftSize
+   * @param {'basic'|'full'} [o.vocab]
+   * @param {number} [o.smoothing]  weight of the past in the chroma average (per update)
+   * @param {number} [o.hold]       updates a new chord must win in a row before it is shown
+   */
+  constructor({ sampleRate, fftSize, vocab = 'basic', smoothing = 0.65, hold = 2, params = DEFAULTS }) {
+    this.binHz = sampleRate / fftSize;
+    this.smoothing = smoothing;
+    this.hold = hold;
+    this.params = params;
+    this.setVocab(vocab);
+    this.reset();
+  }
+
+  setVocab(vocab) {
+    this.states = chordStates(vocab, this.params);
+    this.current = 0;
+    this.candidate = 0;
+    this.count = 0;
+  }
+
+  reset() {
+    this.treble = new Float32Array(12);
+    this.bass = new Float32Array(12);
+    this.loud = 0;
+    this.tc = 0;
+    this.ts = 0;
+    this.current = 0;
+    this.candidate = 0;
+    this.count = 0;
+  }
+
+  /** Tuning offset (semitones) learned so far from the peaks heard. */
+  get tuning() {
+    return this.tc || this.ts ? Math.atan2(this.ts, this.tc) / (2 * Math.PI) : 0;
+  }
+
+  /**
+   * @param {Float32Array} mag  linear magnitudes, bins 0..fftSize/2
+   * @param {number} rms        time-domain RMS of the same block
+   */
+  push(mag, rms) {
+    const { p, a } = pickPeaks(mag, this.binHz);
+    // Slowly learn the tuning from what is heard.
+    let c = 0, s = 0;
+    for (let i = 0; i < p.length; i++) {
+      if (p[i] < 40 || p[i] > 100) continue;
+      const ang = 2 * Math.PI * (p[i] - Math.round(p[i]));
+      c += a[i] * Math.cos(ang);
+      s += a[i] * Math.sin(ang);
+    }
+    const norm = Math.hypot(c, s) > 0 ? 1 / a.reduce((x, y) => x + y, 0) : 0;
+    this.tc = 0.97 * this.tc + c * norm;
+    this.ts = 0.97 * this.ts + s * norm;
+
+    const semi = accumulatePeaks(p, a, this.tuning, new Float32Array(NBINS));
+    const { treble, bass } = frameChroma(semi);
+    const k = this.smoothing;
+    const tMax = Math.max(...treble) || 1, bMax = Math.max(...bass) || 1;
+    for (let i = 0; i < 12; i++) {
+      this.treble[i] = k * this.treble[i] + (1 - k) * (treble[i] / tMax);
+      this.bass[i] = k * this.bass[i] + (1 - k) * (bass[i] / bMax);
+    }
+    this.loud = Math.max(rms, this.loud * 0.995);
+    const level = rms < 0.002 ? 0 : rms / (this.loud || 1);
+
+    const scores = scoreCell(this.treble, this.bass, level, this.states, this.params);
+    let best = 0, second = -Infinity;
+    for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
+    for (let i = 0; i < scores.length; i++) if (i !== best && scores[i] > second) second = scores[i];
+
+    if (best === this.current) {
+      this.count = 0;
+    } else if (best === this.candidate) {
+      if (++this.count >= this.hold) { this.current = best; this.count = 0; }
+    } else {
+      this.candidate = best;
+      this.count = 1;
+      if (this.hold <= 1) { this.current = best; this.count = 0; }
+    }
+    const st = this.states[this.current];
+    return {
+      root: st.root,
+      quality: st.quality,
+      confidence: Math.max(0, Math.min(1, (scores[best] - second) * 5)),
+      level: Math.min(1, level),
+      treble: this.treble,
+    };
+  }
+}
+
+return { LiveChordDetector };
+})();
+
+const __m_src_ui_image_js = (() => {
+// Draws the chord chart as a PNG-ready canvas (1080 px wide, phone friendly),
+// so it can be sent to someone who cannot open the app at all.
+
+const { barChords } = __m_src_dsp_bars_js;
+
+const COND = '"Barlow Condensed","Roboto Condensed","sans-serif-condensed","Arial Narrow",sans-serif';
+const TEXT = '"IBM Plex Sans KR","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+const MINORISH = new Set(['min', 'm7', 'dim']);
+
+/** Light colour for a chord's underline: hue follows the circle of fifths. */
+function chordHsl(root, quality) {
+  if (root < 0) return null;
+  const hue = ((root * 7) % 12) * 30 + 15;
+  return MINORISH.has(quality) ? `hsl(${hue} 35% 72%)` : `hsl(${hue} 80% 70%)`;
+}
+
+/**
+ * @param {Array} bars           from buildBars()
+ * @param {object} o
+ * @param {string} o.title
+ * @param {string} o.subtitle
+ * @param {(seg) => string} o.label   chord name for a segment (already transposed)
+ * @param {(seg) => number} o.rootOf  displayed root for colouring
+ * @param {HTMLCanvasElement} [o.canvas]
+ */
+function drawChart(bars, { title, subtitle, label, rootOf, canvas = document.createElement('canvas') }) {
+  const W = 1080, PAD = 56, COLS = 4, ROW = 118, HEAD = 176, FOOT = 84;
+  const rows = Math.max(1, Math.ceil(bars.length / COLS));
+  const H = HEAD + rows * ROW + FOOT;
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d');
+  const ink = '#141414', muted = '#6b6b68';
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, W, H);
+  g.textBaseline = 'alphabetic';
+
+  g.fillStyle = ink;
+  g.font = `700 46px ${TEXT}`;
+  g.fillText(title, PAD, 84, W - 2 * PAD);
+  g.fillStyle = muted;
+  g.font = `400 26px ${TEXT}`;
+  g.fillText(subtitle, PAD, 128, W - 2 * PAD);
+  g.fillStyle = ink;
+  g.fillRect(PAD, 150, W - 2 * PAD, 3);
+
+  const cw = (W - 2 * PAD) / COLS;
+  bars.forEach((bar, i) => {
+    const x = PAD + (i % COLS) * cw;
+    const y = HEAD + Math.floor(i / COLS) * ROW;
+    g.fillStyle = ink;
+    g.fillRect(x, y + 8, 3, ROW - 22);
+    g.fillStyle = muted;
+    g.font = `400 20px ${TEXT}`;
+    g.fillText(String(i + 1), x + 12, y + 32);
+    const n = bar.beats.length || 1;
+    const items = barChords(bar);
+    const prev = bars[i - 1];
+    items.forEach((it, j) => {
+      const seg = it.seg;
+      const from = x + 12 + (it.beat / n) * (cw - 20);
+      const to = x + 12 + ((items[j + 1]?.beat ?? n) / n) * (cw - 20);
+      const cont = j === 0 && seg && prev && prev.beats[prev.beats.length - 1] === seg;
+      g.fillStyle = cont ? muted : ink;
+      g.font = `${cont ? 600 : 700} ${cont ? 34 : 46}px ${COND}`;
+      g.fillText(label(seg), from, y + 84, Math.max(20, to - from - 8));
+      const c = seg ? chordHsl(rootOf(seg), seg.quality) : null;
+      if (c) {
+        g.fillStyle = c;
+        g.fillRect(from, y + 94, Math.max(8, to - from - 10), 6);
+      }
+    });
+  });
+
+  g.fillStyle = muted;
+  g.font = `400 20px ${TEXT}`;
+  g.fillText('코드 따기 · 자동으로 딴 초안이니 귀로 확인하며 고쳐 쓰세요', PAD, H - 34, W - 2 * PAD);
+  return canvas;
+}
+
+return { COND, chordHsl, drawChart };
+})();
+
+const __m_src_ui_app_js = (() => {
+// Page logic: file analysis (worker), playback-synced readout, bar chart with
+// editing, export, and the live microphone mode.
+
+const { extractFeatures, decode } = __m_src_dsp_analyze_js;
+const { chordName, keyLabelKo, transposeKey, transposeRoot, parseChord } = __m_src_dsp_names_js;
+const { buildBars, barChords, suggestBeatStep, suggestOffset, segmentAt } = __m_src_dsp_bars_js;
+const { QUALITIES } = __m_src_dsp_chords_js;
+const { renderProgression, toWav } = __m_src_demo_synth_js;
+const { LiveChordDetector } = __m_src_live_live_js;
+const { drawChart } = __m_src_ui_image_js;
+
+{
+const SR = 22050;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
+const S = {
+  name: '', features: null, segments: [], key: null,
+  vocab: store.get('cf.vocab') === 'full' ? 'full' : 'basic',
+  transpose: 0, beatStep: 1, offset: 0, editing: false, undo: [], bars: [], curBar: -1, busy: false,
+};
+const audio = $('audio');
+let audioUrl = null;
+
+// ---------- naming and colour ----------
+const dispKey = () => transposeKey(S.key, S.transpose);
+const label = (seg) => (seg ? chordName(transposeRoot(seg.root, S.transpose), seg.quality, dispKey()) : 'N.C.');
+const MINORISH = new Set(['min', 'm7', 'dim']);
+function colour(seg) {
+  if (!seg || seg.root < 0) return 'transparent';
+  const r = transposeRoot(seg.root, S.transpose);
+  const hue = ((r * 7) % 12) * 30 + 15; // neighbours on the circle of fifths get neighbouring hues
+  return `oklch(var(--cl) calc(var(--cc) * ${MINORISH.has(seg.quality) ? 0.45 : 1}) ${hue})`;
+}
+
+// ---------- status ----------
+function status(html, progress) {
+  $('status').innerHTML = html + (progress == null ? '' : `<div class="progress"><i style="width:${Math.round(progress * 100)}%"></i></div>`);
+}
+
+// ---------- decoding and analysis ----------
+async function toPcm(arrayBuffer) {
+  const decoded = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(arrayBuffer);
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * SR)), SR);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination); // stereo is mixed down to mono here
+  src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+
+// The single-file build carries the worker's code inline; the normal build loads src/worker.js.
+function makeWorker() {
+  const inline = document.getElementById('worker-src');
+  if (inline) return new Worker(URL.createObjectURL(new Blob([inline.textContent], { type: 'text/javascript' })));
+  return new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+}
+
+function analyseInWorker(pcm, onProgress) {
+  return new Promise((resolve, reject) => {
+    const fallback = async () => {
+      await new Promise((r) => setTimeout(r, 30)); // let the status paint first
+      try { resolve(extractFeatures(pcm, SR, { onProgress })); } catch (e) { reject(e); }
+    };
+    let worker;
+    try { worker = makeWorker(); } catch { fallback(); return; }
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'progress') onProgress(data.value);
+      else { worker.terminate(); data.type === 'done' ? resolve(data.features) : reject(new Error(data.message)); }
+    };
+    worker.onerror = (e) => { e.preventDefault?.(); worker.terminate(); fallback(); };
+    worker.postMessage({ pcm, sr: SR }); // copied, not transferred, so the fallback still has it
+  });
+}
+
+async function load({ name, pcm, blob, note }) {
+  if (S.busy) return;
+  S.busy = true;
+  setPlaying(false);
+  audio.pause();
+  const t0 = performance.now();
+  try {
+    status(`<b>${esc(name)}</b> 읽는 중…`, 0);
+    if (!pcm) pcm = await toPcm(await blob.arrayBuffer());
+    const features = await analyseInWorker(pcm, (p) => status(`<b>${esc(name)}</b> 듣는 중… ${Math.round(p * 100)}%`, p));
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    audioUrl = URL.createObjectURL(blob);
+    audio.src = audioUrl;
+    S.name = name;
+    S.features = features;
+    S.transpose = 0;
+    redecode(true);
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    status(`<b>${esc(name)}</b> · ${fmt(features.duration)} · ${secs}초 만에 분석${note ? ` · ${note}` : ''}`);
+  } catch (err) {
+    console.error(err);
+    status(`<b>${esc(name)}</b>을(를) 열지 못했습니다. 이 브라우저가 지원하지 않는 형식일 수 있어요 (mp3, m4a, wav 권장).`);
+  } finally {
+    S.busy = false;
+  }
+}
+
+function redecode(fresh) {
+  const { segments, key } = decode(S.features, { vocab: S.vocab });
+  S.segments = segments.map((s) => ({ ...s }));
+  S.key = key;
+  S.undo = [];
+  if (fresh) {
+    S.beatStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
+    S.offset = suggestOffset(S.features.grid, segments, S.beatStep);
+  }
+  renderAll();
+}
+
+// ---------- rendering ----------
+function renderAll() {
+  if (!S.features) return;
+  renderMeta();
+  renderControls();
+  renderStrip();
+  renderChart();
+  update(audio.currentTime || 0, true);
+}
+
+function renderMeta() {
+  const f = S.features;
+  const k = dispKey();
+  const distinct = new Set(S.segments.filter((s) => s.root >= 0).map(label)).size;
+  const parts = [
+    `키 <b>${esc(keyLabelKo(k))}</b>${S.transpose ? ` (원곡 ${esc(keyLabelKo(S.key))})` : ''}`,
+    `템포 <b>${Math.round(f.bpm / S.beatStep)} BPM</b>`,
+    `길이 <b>${fmt(f.duration)}</b>`,
+    `코드 <b>${distinct}종류</b>`,
+  ];
+  if (Math.abs(f.tuningCents) >= 8) parts.push(`튜닝 <b>${f.tuningCents > 0 ? '+' : ''}${f.tuningCents}센트</b>`);
+  $('meta').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
+}
+
+function renderControls() {
+  const tp = S.transpose;
+  $('tpLabel').textContent = tp ? `${tp > 0 ? '+' : ''}${tp} · ${keyLabelKo(dispKey())}` : '원래 키';
+  for (const b of $('vocab').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.vocab));
+  const bpm = S.features.bpm;
+  $('tempo').innerHTML = [[2, bpm / 2], [1, bpm], [0.5, bpm * 2]]
+    .map(([step, v]) => `<button data-step="${step}" aria-pressed="${S.beatStep === step}">${Math.round(v)}</button>`).join('');
+  $('edit').setAttribute('aria-pressed', String(S.editing));
+  $('edit').textContent = S.editing ? '고치기 끝' : '코드 고치기';
+  $('undo').disabled = !S.undo.length;
+}
+
+function renderStrip() {
+  const d = S.features.duration;
+  $('strip').innerHTML = S.segments.map((s) =>
+    `<div style="width:${((s.end - s.start) / d) * 100}%;background:${colour(s)}" title="${esc(label(s))} · ${fmt(s.start)}">${s.root < 0 ? '' : esc(label(s))}</div>`,
+  ).join('') + '<span class="head" id="head"></span>';
+}
+
+function renderChart() {
+  S.bars = buildBars(S.features.grid, S.segments, { beatStep: S.beatStep, offset: S.offset });
+  S.curBar = -1;
+  if (!S.bars.length) { $('chart').innerHTML = '<p class="empty">코드를 찾지 못했습니다. 음악이 들어 있는 파일인지 확인해 주세요.</p>'; return; }
+  $('chart').innerHTML = S.bars.map((b, i) => {
+    const n = b.beats.length;
+    const items = barChords(b);
+    const cells = items.map((it, j) => {
+      const span = (items[j + 1]?.beat ?? n) - it.beat;
+      const seg = it.seg;
+      const style = `grid-column:${it.beat + 1} / span ${span};border-bottom-color:${colour(seg)}`;
+      if (S.editing) return `<input style="${style}" value="${esc(label(seg))}" data-t="${b.times[it.beat]}" aria-label="${i + 1}마디 ${it.beat + 1}박 코드" autocomplete="off" spellcheck="false">`;
+      const prevBar = S.bars[i - 1];
+      const cont = j === 0 && seg && prevBar && prevBar.beats[prevBar.beats.length - 1] === seg;
+      return `<span class="c${cont ? ' cont' : ''}" style="${style}">${esc(label(seg))}</span>`;
+    }).join('');
+    return `<div class="bar" data-i="${i}" style="--n:${n}"><span class="no">${i + 1}</span>${cells}</div>`;
+  }).join('');
+}
+
+function nextChord(t) {
+  return S.segments.find((s) => s.start > t + 1e-3 && s.root >= 0);
+}
+
+function update(t, force) {
+  if (!S.features) return;
+  const d = S.features.duration;
+  let seg = segmentAt(S.segments, t);
+  // Before the music starts, show the first chord rather than "N.C.".
+  const first = S.segments.find((s) => s.root >= 0);
+  if ((!seg || seg.root < 0) && first && t < first.start) seg = first;
+  const now = label(seg);
+  if (force || $('nowChord').textContent !== now) {
+    $('nowChord').textContent = now;
+    $('miniChord').textContent = now;
+    const nx = nextChord(Math.max(t, seg?.start ?? t));
+    $('nextChord').textContent = nx ? label(nx) : '–';
+  }
+  const head = $('head');
+  if (head) head.style.left = `${Math.min(100, (t / d) * 100)}%`;
+  $('time').textContent = `${fmt(t)} / ${fmt(d)}`;
+  let bi = -1;
+  for (let i = 0; i < S.bars.length; i++) if (t >= S.bars[i].start && t < S.bars[i].end) { bi = i; break; }
+  if (bi !== S.curBar) {
+    $('chart').querySelector('.bar.on')?.classList.remove('on');
+    if (bi >= 0) $('chart').querySelector(`.bar[data-i="${bi}"]`)?.classList.add('on');
+    S.curBar = bi;
+  }
+}
+
+// ---------- playback ----------
+let raf = 0;
+function setPlaying(on) {
+  $('play').innerHTML = on
+    ? '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg>';
+  $('play').setAttribute('aria-label', on ? '일시 정지' : '재생');
+  cancelAnimationFrame(raf);
+  if (on) { const loop = () => { update(audio.currentTime); raf = requestAnimationFrame(loop); }; loop(); }
+}
+audio.addEventListener('play', () => setPlaying(true));
+audio.addEventListener('pause', () => setPlaying(false));
+audio.addEventListener('ended', () => setPlaying(false));
+audio.addEventListener('seeked', () => update(audio.currentTime));
+function seek(t) {
+  audio.currentTime = Math.max(0, t);
+  update(t);
+}
+function togglePlay() {
+  if (!audio.src) return;
+  if (audio.paused) audio.play().catch(() => status('재생하지 못했습니다. 다시 눌러 주세요.'));
+  else audio.pause();
+}
+$('play').onclick = togglePlay;
+$('strip').onclick = (e) => {
+  if (!S.features) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  seek(((e.clientX - r.left) / r.width) * S.features.duration);
+};
+$('chart').addEventListener('click', (e) => {
+  if (S.editing) return;
+  const bar = e.target.closest('.bar');
+  if (bar) seek(S.bars[+bar.dataset.i].start);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !e.target.closest('input,button,textarea') && !$('file').hidden) { e.preventDefault(); togglePlay(); }
+});
+
+// ---------- controls ----------
+$('tDown').onclick = () => { S.transpose = ((S.transpose + 17) % 12) - 6; renderAll(); };
+$('tUp').onclick = () => { S.transpose = ((S.transpose + 19) % 12) - 6; renderAll(); };
+$('vocab').onclick = (e) => {
+  const v = e.target.closest('button')?.dataset.v;
+  if (!v || v === S.vocab) return;
+  S.vocab = v;
+  store.set('cf.vocab', v);
+  if (S.features) redecode(false);
+};
+$('tempo').onclick = (e) => {
+  const step = Number(e.target.closest('button')?.dataset.step);
+  if (!step || step === S.beatStep) return;
+  S.beatStep = step;
+  S.offset = suggestOffset(S.features.grid, S.segments, step);
+  renderAll();
+};
+$('offL').onclick = () => { S.offset = (S.offset + 3) % 4; renderAll(); };
+$('offR').onclick = () => { S.offset = (S.offset + 1) % 4; renderAll(); };
+
+// Editing: a corrected chord applies from that beat until the next change.
+$('edit').onclick = () => { S.editing = !S.editing; renderControls(); renderChart(); update(audio.currentTime || 0, true); };
+$('undo').onclick = () => {
+  const prev = S.undo.pop();
+  if (prev) { S.segments = JSON.parse(prev); renderAll(); }
+};
+function normalise(text) {
+  let t = text.trim().replace(/\s+/g, '').replace('♯', '#').replace('♭', 'b');
+  if (!t) return null;
+  if (/^(n|nc|n\.c\.?)$/i.test(t)) return 'N';
+  t = t[0].toUpperCase() + t.slice(1);
+  return t.replace(/min$/, 'm').replace(/(M|Maj|maj|Δ)7$/, 'maj7').replace(/min7$/, 'm7').replace(/^([A-G][#b]?)M$/, '$1');
+}
+$('chart').addEventListener('change', (e) => {
+  const input = e.target.closest('input');
+  if (!input) return;
+  let c;
+  try { c = parseChord(normalise(input.value) ?? ''); } catch { input.classList.add('bad'); input.title = '예: C, F#m, Bb7, Am7, Dsus4, N.C.'; return; }
+  const root = transposeRoot(c.root, -S.transpose);
+  const t = Number(input.dataset.t);
+  S.undo.push(JSON.stringify(S.segments));
+  if (S.undo.length > 50) S.undo.shift();
+  const i = S.segments.findIndex((s) => t >= s.start - 1e-3 && t < s.end);
+  if (i < 0) return;
+  let seg = S.segments[i];
+  if (t > seg.start + 0.02) {
+    const tail = { ...seg, start: t };
+    seg.end = t;
+    S.segments.splice(i + 1, 0, tail);
+    seg = tail;
+  }
+  seg.root = root;
+  seg.quality = c.quality;
+  S.segments = S.segments.reduce((out, s) => {
+    const last = out[out.length - 1];
+    if (last && last.root === s.root && last.quality === s.quality) last.end = s.end;
+    else out.push(s);
+    return out;
+  }, []);
+  renderAll();
+});
+$('chart').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+
+// ---------- export ----------
+function chartText() {
+  const lines = [S.name, `키 ${keyLabelKo(dispKey())}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)}, ${S.transpose > 0 ? '+' : ''}${S.transpose})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM`, ''];
+  const cells = S.bars.map((b) => barChords(b).map((it) => label(it.seg)).join(' '));
+  const w = Math.max(6, ...cells.map((c) => c.length));
+  for (let i = 0; i < cells.length; i += 4) lines.push('| ' + cells.slice(i, i + 4).map((c) => c.padEnd(w)).join(' | ') + ' |');
+  lines.push('', '코드 따기로 자동 분석한 초안');
+  return lines.join('\n');
+}
+$('copy').onclick = async () => {
+  if (!S.features) return;
+  try { await navigator.clipboard.writeText(chartText()); flash($('copy'), '복사됨'); } catch { flash($('copy'), '복사 안 됨'); }
+};
+const baseName = () => S.name.replace(/\.[^.]+$/, '') || '코드';
+async function saveFile(filename, data, type) {
+  const dl = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
+  if (dl) { await dl.save({ filename, data }); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$('save').onclick = async () => {
+  if (!S.features) return;
+  try { await saveFile(`${baseName()} 코드.txt`, chartText(), 'text/plain;charset=utf-8'); flash($('save'), '저장됨'); } catch { flash($('save'), '저장 취소'); }
+};
+// A picture of the chart: for people who can only receive an image (e.g. by messenger).
+$('saveImg').onclick = async () => {
+  if (!S.features) return;
+  try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
+  const k = dispKey();
+  const canvas = drawChart(S.bars, {
+    title: baseName(),
+    subtitle: `키 ${keyLabelKo(k)}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
+    label,
+    rootOf: (seg) => transposeRoot(seg.root, S.transpose),
+  });
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  try { await saveFile(`${baseName()} 코드.png`, blob, 'image/png'); flash($('saveImg'), '저장됨'); } catch { flash($('saveImg'), '저장 취소'); }
+};
+function flash(btn, text) {
+  const old = btn.dataset.label || btn.textContent;
+  btn.dataset.label = old;
+  btn.textContent = text;
+  setTimeout(() => { btn.textContent = old; }, 1400);
+}
+
+// ---------- sources ----------
+function openFile(file) {
+  if (file) load({ name: file.name, blob: file });
+}
+$('pick').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', (e) => { e.preventDefault(); openFile(e.dataTransfer.files[0]); });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { if (!drop.contains(e.target)) { e.preventDefault(); openFile(e.dataTransfer?.files[0]); } });
+
+const DEMO = ['G', 'D', 'Em', 'C', 'G', 'D', { chord: 'C', beats: 2 }, { chord: 'D', beats: 2 }, 'G'];
+function loadDemo() {
+  const { pcm, sr } = renderProgression({ progression: DEMO, repeats: 2, bpm: 96, sr: SR, seed: 5 });
+  const blob = new Blob([toWav(pcm, sr)], { type: 'audio/wav' });
+  load({ name: '데모 곡 (합성음)', pcm, blob, note: '정답: G D Em C | G D C·D G' });
+}
+$('demo').onclick = loadDemo;
+
+// ---------- tabs ----------
+function showTab(id) {
+  for (const t of ['file', 'live']) {
+    $(t).hidden = t !== id;
+    $(`tab-${t}`).setAttribute('aria-selected', String(t === id));
+  }
+  if (id !== 'live') stopMic();
+  if (id === 'live') checkMicPolicy();
+  const want = id === 'live' ? '#live' : '';
+  try { if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search); } catch { /* file:// on some browsers */ }
+}
+$('tab-file').onclick = () => showTab('file');
+$('tab-live').onclick = () => { audio.pause(); showTab('live'); };
+window.addEventListener('hashchange', () => showTab(location.hash === '#live' ? 'live' : 'file'));
+
+// ---------- live microphone ----------
+const PCS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+$('pcs').innerHTML = PCS.map((n) => `<div><i></i>${n}</div>`).join('');
+let mic = null;
+let liveVocab = S.vocab;
+const history_ = [];
+
+function micBlocked() {
+  const p = document.permissionsPolicy || document.featurePolicy;
+  try { return p?.allowsFeature?.('microphone') === false; } catch { return false; }
+}
+function warnMic(text) {
+  $('micWarn').innerHTML = text ? `<div class="warn">${text}</div>` : '';
+}
+const SANDBOX_MSG = '이 화면(claude.ai 미리보기 등 다른 페이지 안에 들어 있는 창)에서는 브라우저가 마이크를 막습니다. 파일 분석은 여기서도 되고, 마이크 모드는 이 앱을 PC에서 직접 열거나(README의 실행 방법) 웹에 올린 주소에서 쓸 수 있습니다.';
+const INSECURE_MSG = '이렇게 연 화면에서는 브라우저가 마이크를 허락하지 않습니다 (마이크는 https 주소나 PC에서 연 파일·localhost에서만 켜집니다). 파일 분석은 그대로 쓸 수 있습니다.';
+function checkMicPolicy() {
+  const reason = !window.isSecureContext ? INSECURE_MSG : (!navigator.mediaDevices?.getUserMedia || micBlocked()) ? SANDBOX_MSG : '';
+  $('micBtn').disabled = !!reason;
+  warnMic(reason);
+}
+
+async function startMic() {
+  if (mic) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const an = ctx.createAnalyser();
+    an.fftSize = 16384;
+    an.smoothingTimeConstant = 0;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const det = new LiveChordDetector({ sampleRate: ctx.sampleRate, fftSize: an.fftSize, vocab: liveVocab });
+    const db = new Float32Array(an.frequencyBinCount);
+    const mag = new Float32Array(an.frequencyBinCount + 1);
+    const td = new Float32Array(an.fftSize);
+    const timer = setInterval(() => {
+      an.getFloatFrequencyData(db);
+      for (let i = 0; i < db.length; i++) mag[i] = Number.isFinite(db[i]) ? 10 ** (db[i] / 20) : 0;
+      an.getFloatTimeDomainData(td);
+      let e = 0;
+      for (let i = td.length - 4096; i < td.length; i++) e += td[i] * td[i];
+      renderLive(det.push(mag, Math.sqrt(e / 4096)));
+    }, 100);
+    mic = { stream, ctx, timer, det };
+    $('micBtn').textContent = '마이크 끄기';
+    $('micStatus').textContent = '듣는 중… 음악을 틀거나 악기를 쳐 보세요.';
+    warnMic('');
+  } catch (err) {
+    const n = err?.name;
+    warnMic(n === 'NotAllowedError' && window.top !== window ? SANDBOX_MSG
+      : n === 'NotAllowedError' ? '마이크 권한이 거부되었습니다. 주소창 왼쪽의 사이트 설정에서 마이크를 허용한 뒤 다시 눌러 주세요.'
+      : n === 'NotFoundError' ? '연결된 마이크를 찾지 못했습니다.'
+      : `마이크를 켜지 못했습니다 (${esc(n || err)}).`);
+  }
+}
+function stopMic() {
+  if (!mic) return;
+  clearInterval(mic.timer);
+  mic.stream.getTracks().forEach((t) => t.stop());
+  mic.ctx.close();
+  mic = null;
+  $('micBtn').textContent = '마이크 켜기';
+  $('micStatus').textContent = '멈췄습니다. 다시 켜면 이어서 듣습니다.';
+  $('lvl').style.width = '0';
+  $('conf').style.width = '0';
+}
+$('micBtn').onclick = () => (mic ? stopMic() : startMic());
+$('vocabLive').onclick = (e) => {
+  const v = e.target.closest('button')?.dataset.v;
+  if (!v) return;
+  liveVocab = v;
+  for (const b of $('vocabLive').children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  mic?.det.setVocab(v);
+};
+for (const b of $('vocabLive').children) b.setAttribute('aria-pressed', String(b.dataset.v === liveVocab));
+
+function renderLive(r) {
+  const name = chordName(r.root, r.quality, null);
+  $('liveChord').textContent = name;
+  $('lvl').style.width = `${Math.round(r.level * 100)}%`;
+  $('conf').style.width = `${Math.round(r.confidence * 100)}%`;
+  const tones = new Set(r.root < 0 ? [] : QUALITIES[r.quality].intervals.map((iv) => (r.root + iv) % 12));
+  const max = Math.max(...r.treble) || 1;
+  [...$('pcs').children].forEach((el, i) => {
+    el.firstChild.style.height = `${(r.treble[i] / max) * 100}%`;
+    el.classList.toggle('tone', tones.has(i));
+  });
+  if (r.root >= 0 && history_[history_.length - 1]?.name !== name) {
+    history_.push({ name, seg: { root: r.root, quality: r.quality } });
+    if (history_.length > 16) history_.shift();
+    $('history').innerHTML = history_.map((h) => `<span style="background:${colourRaw(h.seg)}">${esc(h.name)}</span>`).join('');
+  }
+}
+function colourRaw(seg) {
+  const hue = ((seg.root * 7) % 12) * 30 + 15;
+  return `oklch(var(--cl) calc(var(--cc) * ${MINORISH.has(seg.quality) ? 0.45 : 1}) ${hue})`;
+}
+
+// ---------- start ----------
+showTab(location.hash === '#live' ? 'live' : 'file');
+loadDemo();
+}
+
+return {  };
+})();
+</script>
+</body>
+</html>

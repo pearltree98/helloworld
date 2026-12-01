@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { RealFFT } from '../src/dsp/fft.js';
+import { pickPeaks, hzToMidi } from '../src/dsp/spectrum.js';
+import { chordName, keyName, parseChord, transposeKey, transposeRoot } from '../src/dsp/names.js';
+import { buildBars, barChords, suggestBeatStep } from '../src/dsp/bars.js';
+
+test('FFT matches a direct DFT', () => {
+  const n = 64;
+  const x = Float32Array.from({ length: n }, (_, i) => Math.sin(i * 0.3) + 0.5 * Math.cos(i * 1.7) + (i % 5) * 0.1);
+  const out = new Float32Array(n / 2 + 1);
+  new RealFFT(n).magnitudes(x, out);
+  for (let k = 0; k <= n / 2; k++) {
+    let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { re += x[i] * Math.cos((2 * Math.PI * k * i) / n); im -= x[i] * Math.sin((2 * Math.PI * k * i) / n); }
+    assert.ok(Math.abs(out[k] - Math.hypot(re, im)) < 1e-3, `bin ${k}`);
+  }
+});
+
+test('peak picking finds a sine to within a few cents', () => {
+  const n = 8192, sr = 22050, f = 261.63 * 2 ** (17 / 1200); // C4 + 17 cents
+  const x = Float32Array.from({ length: n }, (_, i) => Math.sin((2 * Math.PI * f * i) / sr) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n)));
+  const mag = new Float32Array(n / 2 + 1);
+  new RealFFT(n).magnitudes(x, mag);
+  const { p } = pickPeaks(mag, sr / n);
+  assert.equal(p.length, 1);
+  assert.ok(Math.abs(p[0] - (hzToMidi(261.63) + 0.17)) < 0.03, `got ${p[0]}`);
+});
+
+test('chord names follow the key', () => {
+  assert.equal(chordName(10, 'maj', { tonic: 5, mode: 'major' }), 'Bb');
+  assert.equal(chordName(10, 'maj', { tonic: 11, mode: 'major' }), 'A#');
+  assert.equal(chordName(8, 'min', { tonic: 4, mode: 'major' }), 'G#m');
+  assert.equal(chordName(1, 'maj', { tonic: 0, mode: 'major' }), 'C#');
+  assert.equal(chordName(-1, 'N'), 'N.C.');
+  assert.equal(keyName({ tonic: 1, mode: 'major' }), 'Db');
+  assert.equal(keyName({ tonic: 3, mode: 'minor' }), 'Ebm');
+});
+
+test('parse and transpose round-trip', () => {
+  for (const name of ['C', 'F#m', 'Bbmaj7', 'Ebm7', 'G7', 'Dsus4', 'Bdim', 'Caug']) {
+    const c = parseChord(name);
+    assert.equal(chordName(c.root, c.quality, { tonic: 0, mode: 'major' }), name);
+  }
+  assert.deepEqual(transposeKey({ tonic: 7, mode: 'major' }, 2), { tonic: 9, mode: 'major' });
+  assert.equal(transposeRoot(11, 3), 2);
+  assert.equal(transposeRoot(-1, 3), -1);
+});
+
+test('bars group beats and list chord changes', () => {
+  const cells = Array.from({ length: 17 }, (_, i) => i * 0.5); // 16 beats of 0.5 s
+  const C = { start: 0, end: 4, root: 0, quality: 'maj' };
+  const G = { start: 4, end: 6, root: 7, quality: 'maj' };
+  const F = { start: 6, end: 8, root: 5, quality: 'maj' };
+  const bars = buildBars(cells, [C, G, F]);
+  assert.equal(bars.length, 4);
+  assert.deepEqual(barChords(bars[3]).map((x) => [x.seg.root, x.beat]), [[5, 0]]);
+  assert.deepEqual(barChords(bars[2]).map((x) => [x.seg.root, x.beat]), [[7, 0]]);
+  const shifted = buildBars(cells, [C, G, F], { offset: 1 });
+  assert.equal(shifted[0].beats.length, 1); // pickup bar
+  assert.equal(buildBars(cells, [C, G, F], { beatStep: 2 }).length, 2);
+});
+
+test('beat step halves double-time tracking only when chords are long', () => {
+  const cells = Array.from({ length: 65 }, (_, i) => i * 0.4);
+  const long = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ start: i * 3.2, end: (i + 1) * 3.2, root: i % 4, quality: 'maj' }));
+  assert.equal(suggestBeatStep(150, long, cells), 2);
+  assert.equal(suggestBeatStep(100, long, cells), 1);
+  const short = Array.from({ length: 16 }, (_, i) => ({ start: i * 1.6, end: (i + 1) * 1.6, root: i % 4, quality: 'maj' }));
+  assert.equal(suggestBeatStep(150, short, cells), 1);
+});
