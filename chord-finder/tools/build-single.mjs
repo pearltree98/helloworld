@@ -17,7 +17,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*'([^']+)';[ \t]*$/gm;
 const EXPORT_RE = /^export\s+(async\s+)?(function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
 
-const varName = (file) => '__m_' + relative(ROOT, file).replace(/\W/g, '_');
+export const varName = (file) => '__m_' + relative(ROOT, file).replace(/\W/g, '_');
 
 /** Module files reachable from `entry`, dependencies first. */
 function collect(entry, seen = new Set(), order = []) {
@@ -31,6 +31,9 @@ function collect(entry, seen = new Set(), order = []) {
 
 function wrap(file) {
   let code = readFileSync(file, 'utf8');
+  // `export const a = 1, b = 2` would silently export only `a`.
+  const multi = code.match(/^export\s+(const|let)\s+[^;\n]*?=[^;\n]*,\s*[A-Za-z_$][\w$]*\s*=(?!=)/m);
+  if (multi) throw new Error(`${relative(ROOT, file)}: write one export per declaration: ${multi[0].trim()}`);
   code = code.replace(IMPORT_RE, (_, names, spec) => {
     const binding = names.split(',').map((n) => n.trim()).filter(Boolean).map((n) => n.replace(/\s+as\s+/, ': ')).join(', ');
     return `const { ${binding} } = ${varName(resolve(dirname(file), spec))};`;
@@ -43,6 +46,11 @@ function wrap(file) {
   const left = code.match(/^\s*(import|export)\b.*$/m);
   if (left) throw new Error(`${relative(ROOT, file)}: unsupported module syntax: ${left[0].trim()}`);
   return `const ${varName(file)} = (() => {\n${code}\nreturn { ${exported.join(', ')} };\n})();`;
+}
+
+/** Module files (absolute) reachable from a repo-relative entry, dependencies first. */
+export function modules(entry) {
+  return collect(join(ROOT, entry));
 }
 
 export function bundle(entry) {

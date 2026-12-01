@@ -2,7 +2,9 @@
 // every network request blocked, emulating an Android phone, and exercises it:
 // demo analysis, a user file, PNG/TXT export, and the mic tab's message.
 //
-//   node tools/check-offline.cjs [audio file to upload] [output dir for screenshots]
+//   node tools/check-offline.cjs [audio file to upload] [output dir] [--video]
+//
+// --video also records the play-along video (takes as long as the song).
 //
 // Needs Playwright with Chromium (preinstalled in many CI images).
 
@@ -11,7 +13,9 @@ const path = require('path');
 const fs = require('fs');
 
 (async () => {
-  const [upload, outDir = path.join(__dirname, '..', 'dist')] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const wantVideo = args.includes('--video');
+  const [upload, outDir = path.join(__dirname, '..', 'dist')] = args.filter((a) => !a.startsWith('--'));
   const file = 'file://' + path.resolve(__dirname, '..', 'dist', 'chord-finder.html');
   // A UTF-8 locale, as on real devices; without it Chromium drops Korean download names.
   const browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } });
@@ -52,11 +56,25 @@ const fs = require('fs');
     console.log('        ', await page.textContent('#meta'));
     console.log('        ', await bars());
   }
-  for (const [btn, name] of [['#saveImg', 'png'], ['#save', 'txt']]) {
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click(btn)]);
-    const to = path.join(outDir, `offline-export.${name}`);
+  const saved = [];
+  page.on('download', async (dl) => {
+    const to = path.join(outDir, 'export-' + dl.suggestedFilename());
     await dl.saveAs(to);
+    saved.push(to);
     console.log(`export: ${dl.suggestedFilename()} (${fs.statSync(to).size} bytes)`);
+  });
+  await page.click('#save');
+  await page.waitForFunction(() => /저장/.test(document.querySelector('#save').textContent));
+  await page.click('#saveImg');
+  await page.waitForFunction(() => /저장/.test(document.querySelector('#saveImg').textContent), null, { timeout: 30000 });
+  if (wantVideo) {
+    const dur = await page.evaluate(() => document.querySelector('#audio').duration || 60);
+    await page.click('#makeVideo');
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(outDir, 'offline-video-making.png') });
+    await page.waitForFunction(() => /완성|못했|지원하지/.test(document.querySelector('#vstatus').textContent), null, { timeout: (dur + 60) * 1000 });
+    console.log('video :', await page.textContent('#vstatus'));
+    await page.waitForTimeout(1500);
   }
   await page.click('#tab-live');
   console.log('mic   :', await page.textContent('#micWarn'), '| button disabled:', await page.isDisabled('#micBtn'));

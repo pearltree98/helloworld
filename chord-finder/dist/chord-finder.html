@@ -20,6 +20,7 @@
 :root[data-theme=dark]{color-scheme:dark;--cl:.44;--cc:.11}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--cl:.44;--cc:.11}}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
@@ -66,6 +67,10 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .icon{width:44px;padding:0;justify-content:center;font-size:20px}
 .tp{font-weight:600;min-width:7.5em;text-align:center;white-space:nowrap}
 .actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+.vpanel{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:center;padding-block:16px;border-bottom:1px solid var(--line)}
+#vcanvas{height:min(400px,60vh);width:auto;aspect-ratio:9/16;border:1px solid var(--line);border-radius:8px;background:#fff}
+.vinfo{flex:1 1 240px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;font-size:15px}
+.vinfo .progress{width:100%}
 .chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-block:20px 8px}
 @media(max-width:600px){.chart{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:34px}h1 span{display:block;margin:2px 0 0}.tabs{margin-left:0}.actions{margin-left:0}}
 .bar{position:relative;border-left:2px solid var(--ink);padding:20px 6px 10px;min-height:76px;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));align-items:end;cursor:pointer}
@@ -146,11 +151,17 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
       <button class="btn" id="copy">복사</button>
       <button class="btn" id="save">.txt 저장</button>
       <button class="btn" id="saveImg">이미지 저장</button>
+      <button class="btn" id="makeVideo">영상 만들기</button>
     </div>
   </div>
 
+  <div class="vpanel" id="vpanel" hidden>
+    <canvas id="vcanvas" width="720" height="1280" aria-label="만들고 있는 영상 미리보기"></canvas>
+    <div class="vinfo"><p id="vstatus" style="margin:0"></p><div class="progress"><i id="vprog"></i></div><button class="btn" id="vcancel" hidden>그만두기</button></div>
+  </div>
+
   <div class="chart" id="chart"></div>
-  <p class="note">자동으로 딴 초안입니다. 보컬·드럼이 큰 곡이나 텐션이 많은 곡은 틀린 곳이 생기니 귀로 확인하며 고쳐 쓰세요. 파일은 이 기기 안에서만 분석되고 어디에도 올라가지 않습니다.</p>
+  <p class="note">자동으로 딴 초안입니다. 보컬·드럼이 큰 곡이나 텐션이 많은 곡은 틀린 곳이 생기니 귀로 확인하며 고쳐 쓰세요. 파일은 이 기기 안에서만 분석되고 어디에도 올라가지 않습니다.<br>브라우저를 쓸 수 없는 폰에는 <b>이미지 저장</b>이나 <b>영상 만들기</b>로 만든 파일을 보내 주세요. 사진첩(갤러리)에서 바로 열리고, 영상은 곡에 맞춰 코드가 바뀝니다.</p>
 </div></section>
 
 <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden><div class="wrap">
@@ -2255,14 +2266,18 @@ return { LiveChordDetector };
 })();
 
 const __m_src_ui_image_js = (() => {
-// Draws the chord chart as a PNG-ready canvas (1080 px wide, phone friendly),
-// so it can be sent to someone who cannot open the app at all.
+// Draws the chord chart as PNG-ready pages (1080 px wide, each page about one
+// phone screen tall), for people who can only receive pictures.
 
 const { barChords } = __m_src_dsp_bars_js;
 
 const COND = '"Barlow Condensed","Roboto Condensed","sans-serif-condensed","Arial Narrow",sans-serif';
 const TEXT = '"IBM Plex Sans KR","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+const INK = '#141414';
+const MUTED = '#6b6b68';
+const ACCENT = '#d62a17';
 const MINORISH = new Set(['min', 'm7', 'dim']);
+const ROWS_PER_PAGE = 12; // 48 bars: 1080×1676, roughly a phone screen
 
 /** Light colour for a chord's underline: hue follows the circle of fifths. */
 function chordHsl(root, quality) {
@@ -2272,70 +2287,270 @@ function chordHsl(root, quality) {
 }
 
 /**
- * @param {Array} bars           from buildBars()
- * @param {object} o
- * @param {string} o.title
- * @param {string} o.subtitle
- * @param {(seg) => string} o.label   chord name for a segment (already transposed)
- * @param {(seg) => number} o.rootOf  displayed root for colouring
- * @param {HTMLCanvasElement} [o.canvas]
+ * One bar cell: bar line, number, chord names placed by beat, colour underline.
+ * `s` scales every size (1 = 118 px tall row).
  */
-function drawChart(bars, { title, subtitle, label, rootOf, canvas = document.createElement('canvas') }) {
+function drawBar(g, bar, prevBar, number, x, y, cw, { label, rootOf, s = 1, highlight = false }) {
+  const row = 118 * s;
+  if (highlight) {
+    g.fillStyle = 'rgba(214,42,23,0.12)';
+    g.fillRect(x, y, cw - 6 * s, row - 8 * s);
+  }
+  g.fillStyle = INK;
+  g.fillRect(x, y + 8 * s, 3 * s, row - 22 * s);
+  g.fillStyle = MUTED;
+  g.font = `400 ${20 * s}px ${TEXT}`;
+  g.fillText(String(number), x + 12 * s, y + 32 * s);
+  const n = bar.beats.length || 1;
+  const items = barChords(bar);
+  const inner = cw - 20 * s;
+  items.forEach((it, j) => {
+    const seg = it.seg;
+    const from = x + 12 * s + (it.beat / n) * inner;
+    const to = x + 12 * s + ((items[j + 1]?.beat ?? n) / n) * inner;
+    const cont = j === 0 && seg && prevBar && prevBar.beats[prevBar.beats.length - 1] === seg;
+    g.fillStyle = cont ? MUTED : INK;
+    g.font = `${cont ? 600 : 700} ${(cont ? 34 : 46) * s}px ${COND}`;
+    g.fillText(label(seg), from, y + 84 * s, Math.max(20 * s, to - from - 8 * s));
+    const c = seg ? chordHsl(rootOf(seg), seg.quality) : null;
+    if (c) {
+      g.fillStyle = c;
+      g.fillRect(from, y + 94 * s, Math.max(8 * s, to - from - 10 * s), 6 * s);
+    }
+  });
+}
+
+/**
+ * @returns {HTMLCanvasElement[]} one canvas per page
+ * @param {Array} bars  from buildBars()
+ * @param {{title:string, subtitle:string, label:(seg)=>string, rootOf:(seg)=>number}} o
+ */
+function drawChartPages(bars, { title, subtitle, label, rootOf, makeCanvas = () => document.createElement('canvas') }) {
   const W = 1080, PAD = 56, COLS = 4, ROW = 118, HEAD = 176, FOOT = 84;
-  const rows = Math.max(1, Math.ceil(bars.length / COLS));
-  const H = HEAD + rows * ROW + FOOT;
+  const perPage = ROWS_PER_PAGE * COLS;
+  const pages = Math.max(1, Math.ceil(bars.length / perPage));
+  const out = [];
+  for (let p = 0; p < pages; p++) {
+    const slice = bars.slice(p * perPage, (p + 1) * perPage);
+    const rows = Math.max(1, Math.ceil(slice.length / COLS));
+    const H = HEAD + rows * ROW + FOOT;
+    const canvas = makeCanvas();
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = INK;
+    g.font = `700 46px ${TEXT}`;
+    g.fillText(title, PAD, 84, W - 2 * PAD - (pages > 1 ? 120 : 0));
+    if (pages > 1) {
+      g.fillStyle = MUTED;
+      g.font = `600 30px ${TEXT}`;
+      g.textAlign = 'right';
+      g.fillText(`${p + 1}/${pages}쪽`, W - PAD, 84);
+      g.textAlign = 'left';
+    }
+    g.fillStyle = MUTED;
+    g.font = `400 26px ${TEXT}`;
+    g.fillText(subtitle, PAD, 128, W - 2 * PAD);
+    g.fillStyle = INK;
+    g.fillRect(PAD, 150, W - 2 * PAD, 3);
+    const cw = (W - 2 * PAD) / COLS;
+    slice.forEach((bar, k) => {
+      const i = p * perPage + k;
+      drawBar(g, bar, bars[i - 1], i + 1, PAD + (k % COLS) * cw, HEAD + Math.floor(k / COLS) * ROW, cw, { label, rootOf });
+    });
+    g.fillStyle = MUTED;
+    g.font = `400 20px ${TEXT}`;
+    g.fillText('코드 따기 · 자동으로 딴 초안이니 귀로 확인하며 고쳐 쓰세요', PAD, H - 34, W - 2 * PAD);
+    out.push(canvas);
+  }
+  return out;
+}
+
+return { COND, TEXT, INK, MUTED, ACCENT, chordHsl, drawBar, drawChartPages };
+})();
+
+const __m_src_ui_video_js = (() => {
+// Play-along video: the song's own audio with the current chord drawn large,
+// the beat, a countdown to the next chord and the bars scrolling by. It plays
+// in a phone's gallery app, so it reaches people who cannot run a browser.
+//
+// Recorded in real time (canvas.captureStream + MediaRecorder), so making it
+// takes as long as the song.
+
+const { segmentAt } = __m_src_dsp_bars_js;
+const { drawBar, chordHsl, COND, TEXT, INK, MUTED, ACCENT } = __m_src_ui_image_js;
+
+const W = 720;
+const H = 1280;
+const FPS = 15;
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+/** What the video shows at time t. Pure, so it is unit-tested. */
+function frameState(t, segments, bars) {
+  let seg = segmentAt(segments, t);
+  const first = segments.find((s) => s.root >= 0);
+  const preroll = !!first && t < first.start && (!seg || seg.root < 0);
+  if (preroll) seg = first;
+  const from = seg ? seg.start : t;
+  const next = segments.find((s) => s.start > from + 1e-3 && s.root >= 0) || null;
+  let bar = -1, beat = -1;
+  for (let i = 0; i < bars.length; i++) if (t >= bars[i].start && t < bars[i].end) { bar = i; break; }
+  if (bar >= 0) {
+    const times = bars[bar].times;
+    for (let j = times.length - 1; j >= 0; j--) if (t >= times[j]) { beat = j; break; }
+  }
+  const remain = seg && !preroll && seg.root >= 0 ? clamp01((seg.end - t) / (seg.end - seg.start)) : 1;
+  return { seg, next, bar, beat, beatsInBar: bar >= 0 ? bars[bar].beats.length : 4, remain, preroll };
+}
+
+/** Draws one frame. model: {title, subtitle, segments, bars, label, rootOf, duration} */
+function drawFrame(g, t, model) {
+  const { title, subtitle, segments, bars, label, rootOf, duration } = model;
+  const st = frameState(t, segments, bars);
+  const L = 40, CW = W - 2 * L;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, W, H);
+  g.textAlign = 'left';
+  g.fillStyle = INK;
+  g.font = `700 34px ${TEXT}`;
+  g.fillText(title, L, 70, CW);
+  g.fillStyle = MUTED;
+  g.font = `400 22px ${TEXT}`;
+  g.fillText(subtitle, L, 106, CW);
+  g.fillStyle = INK;
+  g.fillRect(L, 130, CW, 3);
+
+  // The chord sounding now, as large as fits.
+  const now = label(st.seg);
+  let size = 240;
+  g.font = `700 ${size}px ${COND}`;
+  const wNow = g.measureText(now).width;
+  if (wNow > CW) { size = Math.floor((size * CW) / wNow); g.font = `700 ${size}px ${COND}`; }
+  g.fillStyle = INK;
+  g.fillText(now, L - 6, 390);
+  const col = st.seg ? chordHsl(rootOf(st.seg), st.seg.quality) : null;
+  if (col) { g.fillStyle = col; g.fillRect(L, 418, CW, 14); }
+
+  // Beats of the current bar.
+  for (let i = 0; i < st.beatsInBar; i++) {
+    g.beginPath();
+    g.arc(L + 18 + i * 58, 486, 17, 0, 2 * Math.PI);
+    if (i === st.beat) { g.fillStyle = ACCENT; g.fill(); } else { g.lineWidth = 3; g.strokeStyle = '#c9c9c5'; g.stroke(); }
+  }
+  if (st.preroll) {
+    g.fillStyle = MUTED;
+    g.font = `400 24px ${TEXT}`;
+    g.fillText('곧 시작', L + 18 + 4 * 58, 494);
+  }
+
+  // Next chord with a bar that empties until the change.
+  g.fillStyle = MUTED;
+  g.font = `400 28px ${TEXT}`;
+  g.fillText('다음', L, 586);
+  g.fillStyle = INK;
+  g.font = `700 92px ${COND}`;
+  g.fillText(st.next ? label(st.next) : '끝', L + 80, 600, CW - 80);
+  g.fillStyle = '#ebebe8';
+  g.fillRect(L, 624, CW, 10);
+  g.fillStyle = INK;
+  g.fillRect(L, 624, CW * st.remain, 10);
+
+  // Four rows of bars, starting with the row being played.
+  const s = 0.72, row = 118 * s, cw = CW / 4;
+  const startRow = st.bar >= 0 ? Math.floor(st.bar / 4) : 0;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const i = (startRow + r) * 4 + c;
+      if (i >= bars.length) break;
+      drawBar(g, bars[i], bars[i - 1], i + 1, L + c * cw, 690 + r * (row + 8), cw, { label, rootOf, s, highlight: i === st.bar });
+    }
+  }
+
+  // Whole-song progress.
+  const p = duration ? clamp01(t / duration) : 0;
+  g.fillStyle = '#ebebe8';
+  g.fillRect(L, 1150, CW, 8);
+  g.fillStyle = ACCENT;
+  g.fillRect(L, 1150, CW * p, 8);
+  g.fillStyle = MUTED;
+  g.font = `400 24px ${TEXT}`;
+  g.fillText(`${fmt(Math.min(t, duration))} / ${fmt(duration)}`, L, 1200);
+  g.textAlign = 'right';
+  g.fillText('코드 따기 · 자동 분석 초안', W - L, 1200);
+  g.textAlign = 'left';
+}
+
+/** Best recording format this browser offers; MP4 (H.264/AAC) plays everywhere. */
+function pickMime() {
+  const candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4;codecs=avc1,opus',
+    'video/mp4',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+  ];
+  const MR = globalThis.MediaRecorder;
+  return (MR && candidates.find((m) => MR.isTypeSupported(m))) || null;
+}
+
+/**
+ * Records the video. Resolves {blob, ext} or null if aborted.
+ * @param {{blob: Blob, canvas: HTMLCanvasElement, model: object, onProgress?: Function, signal?: AbortSignal}} o
+ */
+async function renderVideo({ blob, canvas, model, onProgress, signal }) {
+  const mime = pickMime();
+  if (!mime || !canvas.captureStream) throw new Error('이 브라우저는 영상 녹화를 지원하지 않습니다');
   canvas.width = W;
   canvas.height = H;
   const g = canvas.getContext('2d');
-  const ink = '#141414', muted = '#6b6b68';
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, W, H);
-  g.textBaseline = 'alphabetic';
-
-  g.fillStyle = ink;
-  g.font = `700 46px ${TEXT}`;
-  g.fillText(title, PAD, 84, W - 2 * PAD);
-  g.fillStyle = muted;
-  g.font = `400 26px ${TEXT}`;
-  g.fillText(subtitle, PAD, 128, W - 2 * PAD);
-  g.fillStyle = ink;
-  g.fillRect(PAD, 150, W - 2 * PAD, 3);
-
-  const cw = (W - 2 * PAD) / COLS;
-  bars.forEach((bar, i) => {
-    const x = PAD + (i % COLS) * cw;
-    const y = HEAD + Math.floor(i / COLS) * ROW;
-    g.fillStyle = ink;
-    g.fillRect(x, y + 8, 3, ROW - 22);
-    g.fillStyle = muted;
-    g.font = `400 20px ${TEXT}`;
-    g.fillText(String(i + 1), x + 12, y + 32);
-    const n = bar.beats.length || 1;
-    const items = barChords(bar);
-    const prev = bars[i - 1];
-    items.forEach((it, j) => {
-      const seg = it.seg;
-      const from = x + 12 + (it.beat / n) * (cw - 20);
-      const to = x + 12 + ((items[j + 1]?.beat ?? n) / n) * (cw - 20);
-      const cont = j === 0 && seg && prev && prev.beats[prev.beats.length - 1] === seg;
-      g.fillStyle = cont ? muted : ink;
-      g.font = `${cont ? 600 : 700} ${cont ? 34 : 46}px ${COND}`;
-      g.fillText(label(seg), from, y + 84, Math.max(20, to - from - 8));
-      const c = seg ? chordHsl(rootOf(seg), seg.quality) : null;
-      if (c) {
-        g.fillStyle = c;
-        g.fillRect(from, y + 94, Math.max(8, to - from - 10), 6);
-      }
+  const ctx = new AudioContext();
+  let timer = 0, vtrack = null;
+  try {
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    await ctx.resume();
+    drawFrame(g, 0, model);
+    vtrack = canvas.captureStream(FPS).getVideoTracks()[0];
+    const dest = ctx.createMediaStreamDestination();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(dest);
+    const rec = new MediaRecorder(new MediaStream([vtrack, ...dest.stream.getAudioTracks()]), {
+      mimeType: mime, videoBitsPerSecond: 1_200_000, audioBitsPerSecond: 128_000,
     });
-  });
-
-  g.fillStyle = muted;
-  g.font = `400 20px ${TEXT}`;
-  g.fillText('코드 따기 · 자동으로 딴 초안이니 귀로 확인하며 고쳐 쓰세요', PAD, H - 34, W - 2 * PAD);
-  return canvas;
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((res, rej) => { rec.onstop = res; rec.onerror = (e) => rej(e.error || e); });
+    const ended = new Promise((res) => { src.onended = res; });
+    rec.start(1000);
+    const t0 = ctx.currentTime + 0.2;
+    src.start(t0);
+    let aborted = false;
+    timer = setInterval(() => {
+      const t = Math.max(0, ctx.currentTime - t0);
+      drawFrame(g, t, model);
+      onProgress?.(clamp01(t / buf.duration), t, buf.duration);
+      if (signal?.aborted && !aborted) { aborted = true; src.stop(); }
+    }, 1000 / FPS);
+    await ended;
+    clearInterval(timer);
+    drawFrame(g, buf.duration, model);
+    await new Promise((r) => setTimeout(r, 400));
+    rec.stop();
+    await stopped;
+    if (aborted) return null;
+    return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm' };
+  } finally {
+    clearInterval(timer);
+    vtrack?.stop();
+    ctx.close();
+  }
 }
 
-return { COND, chordHsl, drawChart };
+return { W, H, FPS, frameState, drawFrame, pickMime, renderVideo };
 })();
 
 const __m_src_ui_app_js = (() => {
@@ -2348,7 +2563,8 @@ const { buildBars, barChords, suggestBeatStep, suggestOffset, segmentAt } = __m_
 const { QUALITIES } = __m_src_dsp_chords_js;
 const { renderProgression, toWav } = __m_src_demo_synth_js;
 const { LiveChordDetector } = __m_src_live_live_js;
-const { drawChart } = __m_src_ui_image_js;
+const { drawChartPages } = __m_src_ui_image_js;
+const { renderVideo, pickMime } = __m_src_ui_video_js;
 
 {
 const SR = 22050;
@@ -2433,6 +2649,7 @@ async function load({ name, pcm, blob, note }) {
     audioUrl = URL.createObjectURL(blob);
     audio.src = audioUrl;
     S.name = name;
+    S.blob = blob;
     S.features = features;
     S.transpose = 0;
     redecode(true);
@@ -2681,20 +2898,69 @@ $('save').onclick = async () => {
   if (!S.features) return;
   try { await saveFile(`${baseName()} 코드.txt`, chartText(), 'text/plain;charset=utf-8'); flash($('save'), '저장됨'); } catch { flash($('save'), '저장 취소'); }
 };
-// A picture of the chart: for people who can only receive an image (e.g. by messenger).
+// For people whose phone cannot run a browser: pictures and a play-along video
+// both open in the gallery app. Everything is frozen at the moment of the click.
+function exportModel() {
+  const tp = S.transpose, k = dispKey();
+  const segments = S.segments.map((x) => ({ ...x }));
+  return {
+    title: baseName(),
+    subtitle: `키 ${keyLabelKo(k)}${tp ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
+    segments,
+    bars: buildBars(S.features.grid, segments, { beatStep: S.beatStep, offset: S.offset }),
+    label: (seg) => (seg ? chordName(transposeRoot(seg.root, tp), seg.quality, k) : 'N.C.'),
+    rootOf: (seg) => transposeRoot(seg.root, tp),
+    duration: S.features.duration,
+  };
+}
 $('saveImg').onclick = async () => {
   if (!S.features) return;
   try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
-  const k = dispKey();
-  const canvas = drawChart(S.bars, {
-    title: baseName(),
-    subtitle: `키 ${keyLabelKo(k)}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
-    label,
-    rootOf: (seg) => transposeRoot(seg.root, S.transpose),
-  });
-  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
-  try { await saveFile(`${baseName()} 코드.png`, blob, 'image/png'); flash($('saveImg'), '저장됨'); } catch { flash($('saveImg'), '저장 취소'); }
+  const m = exportModel();
+  const pages = drawChartPages(m.bars, m);
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      const blob = await new Promise((r) => pages[i].toBlob(r, 'image/png'));
+      const suffix = pages.length > 1 ? ` ${i + 1}` : '';
+      await saveFile(`${baseName()} 코드${suffix}.png`, blob, 'image/png');
+      if (i < pages.length - 1) await new Promise((r) => setTimeout(r, 500));
+    }
+    flash($('saveImg'), pages.length > 1 ? `${pages.length}장 저장됨` : '저장됨');
+  } catch { flash($('saveImg'), '저장 취소'); }
 };
+
+let videoJob = null;
+$('makeVideo').onclick = async () => {
+  if (!S.features || !S.blob || videoJob) return;
+  if (!pickMime()) { $('vpanel').hidden = false; $('vstatus').textContent = '이 브라우저는 영상 녹화를 지원하지 않습니다. PC나 안드로이드의 Chrome에서 해 보세요.'; return; }
+  audio.pause();
+  try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
+  videoJob = new AbortController();
+  $('vpanel').hidden = false;
+  $('vcancel').hidden = false;
+  $('makeVideo').disabled = true;
+  const dur = S.features.duration;
+  const say = (t) => { $('vstatus').textContent = `영상 만드는 중… ${fmt(t)} / ${fmt(dur)}. 곡 길이만큼 걸립니다. 이 화면을 켜 둔 채 다른 탭으로 가지 마세요.`; };
+  say(0);
+  try {
+    const res = await renderVideo({
+      blob: S.blob, canvas: $('vcanvas'), model: exportModel(), signal: videoJob.signal,
+      onProgress: (p, t) => { $('vprog').style.width = `${Math.round(p * 100)}%`; say(t); },
+    });
+    if (!res) { $('vstatus').textContent = '그만두었습니다.'; return; }
+    const name = `${baseName()} 코드 영상.${res.ext}`;
+    await saveFile(name, res.blob, res.blob.type);
+    $('vstatus').textContent = `완성: ${name} (${(res.blob.size / 1e6).toFixed(1)}MB). 받는 분은 사진첩(갤러리)에서 재생하면 됩니다.`;
+  } catch (err) {
+    console.error(err);
+    $('vstatus').textContent = `영상을 만들지 못했습니다 (${err?.message || err}).`;
+  } finally {
+    videoJob = null;
+    $('vcancel').hidden = true;
+    $('makeVideo').disabled = false;
+  }
+};
+$('vcancel').onclick = () => videoJob?.abort();
 function flash(btn, text) {
   const old = btn.dataset.label || btn.textContent;
   btn.dataset.label = old;
