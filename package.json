@@ -1,0 +1,12 @@
+{
+  "name": "chord-finder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "브라우저에서 음악 파일·마이크를 듣고 코드를 따주는 웹앱",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "npx --yes serve -l 8080 ."
+  },
+  "engines": { "node": ">=20" }
+}
