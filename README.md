@@ -6,7 +6,7 @@
 - **파일 분석**: mp3 · m4a · wav를 열면 마디별 코드표, 곡 전체 코드 띠, 재생 위치에 맞춰 바뀌는 지금 코드/다음 코드를 보여 줍니다.
 - **마이크로 듣기**: 틀어 놓은 음악이나 직접 치는 악기의 코드를 실시간으로 보여 줍니다.
 - 조옮김(±반음, 조에 맞는 표기: F조면 Bb, E조면 G#m), 코드 종류(기본 장·단 / 자세히 7·maj7·m7·sus4·dim·aug), 템포 ½·×2 보정, 1마디 시작 위치 보정
-- 틀린 코드 고치기(그 박부터 다음 변화까지 적용, 되돌리기), 텍스트 코드표 복사·.txt 저장
+- 틀린 코드 고치기(그 박부터 다음 변화까지 적용, 되돌리기), 코드표 복사·.txt 저장·**이미지(PNG) 저장**
 
 ## 쓰는 법
 
@@ -18,6 +18,25 @@ python3 -m http.server 8080     # 또는: npx serve -l 8080 .
 ES 모듈과 Web Worker를 쓰므로 `index.html`을 파일로 바로 열면(file://) 동작하지 않습니다. 로컬 서버로 여세요.
 마이크는 브라우저 보안 규칙상 **https 주소나 localhost**에서만 켜집니다. 휴대폰에서 마이크 모드를 쓰려면 정적 호스팅(Vercel, Netlify, GitHub Pages 등)에 이 폴더를 그대로 올리면 됩니다. 빌드 과정은 없습니다.
 claude.ai 미리보기처럼 다른 페이지 안에 들어간 창에서는 마이크가 막혀 있어 파일 분석만 됩니다.
+
+## 인터넷·앱 설치가 막힌 폰에서 쓰기 (모바일펜스 등)
+
+**`dist/chord-finder.html` 한 파일**에 앱 전체가 들어 있습니다. 인터넷 연결도, 설치도, 서버도 필요 없습니다.
+(글꼴도 기기 기본 글꼴을 써서 네트워크 요청이 0건입니다. `tools/check-offline.cjs`로 네트워크를 전부 막은 상태에서 확인합니다.)
+
+1. 이 파일을 카카오톡·문자·USB 등으로 그 폰에 보냅니다. (html 파일 전송이 막히면 zip으로 묶어 보내세요.)
+2. 폰의 **내 파일** 앱에서 파일을 눌러 **Chrome이나 삼성 인터넷으로 엽니다.**
+3. "음악 파일 열기"로 폰에 있는 mp3를 고르면 됩니다.
+
+조건: 관리 앱이 **인터넷 접속만** 막고 브라우저 앱 실행은 허용해야 합니다. 브라우저 앱 자체가 막혀 있으면 html 파일은 어떤 방법으로도 열리지 않습니다. 그때는
+**다른 사람이 앱에서 분석한 뒤 "이미지 저장"으로 만든 코드표 PNG를 보내 주세요.** 사진첩·카카오톡에서 바로 볼 수 있습니다(.txt도 가능).
+
+파일로 연 화면에서는 브라우저에 따라 마이크가 막힐 수 있습니다. 파일 분석은 항상 됩니다.
+
+```bash
+npm run build                                       # src/를 고친 뒤 한 파일판 다시 만들기
+node tools/check-offline.cjs 곡.wav 스크린샷폴더      # 오프라인·폰 화면으로 확인 (Playwright)
+```
 
 ## 얼마나 맞나 (정직한 기대치)
 
@@ -59,11 +78,14 @@ src/dsp/              DOM 없는 분석 엔진 (브라우저와 Node 테스트�
   fft.js spectrum.js chroma.js beats.js chords.js key.js names.js bars.js analyze.js
 src/live/live.js      실시간 코드 검출기
 src/ui/app.js         화면 로직
+src/ui/image.js       코드표를 PNG 이미지로 그리기
 src/worker.js         분석을 Web Worker에서 실행
 src/demo/synth.js     정답이 있는 합성 진행 생성기 (데모 곡, 테스트)
 test/                 node --test (FFT, 이름 표기, 마디, 정확도, 실시간)
 tools/eval.mjs        실제 음원 분석 CLI (ffmpeg 필요): node tools/eval.mjs 곡.mp3 [--full]
 tools/render_gm.py    GM 사운드폰트로 정답 있는 시험곡 만들기
+tools/build-single.mjs  한 파일 오프라인판(dist/chord-finder.html) 만들기 — 의존성 없는 작은 번들러
+tools/check-offline.cjs 한 파일판을 네트워크 차단 + 폰 화면으로 검사
 ```
 
 ```bash

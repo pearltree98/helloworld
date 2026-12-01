@@ -15,7 +15,7 @@
    TYPE Barlow Condensed for chord symbols + IBM Plex Sans KR for text
    LAYOUT laptop: title row with mode tabs; readout band (chord left, strip and transport right); controls; chart 4 bars a row.
           phone: title, readout, strip, sticky transport, controls, chart 2 bars a row */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#141414,#f1f0ec);--muted:light-dark(#5c5c5a,#a9a8a3);--line:light-dark(#d6d6d2,#36373b);--panel:light-dark(#f3f3f1,#1b1c1f);--accent:light-dark(#d62a17,#ff5a45);--on-accent:#fff;--cl:.86;--cc:.12}
+:root{--cond:"Barlow Condensed","Roboto Condensed","sans-serif-condensed","Arial Narrow",sans-serif;color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#141414,#f1f0ec);--muted:light-dark(#5c5c5a,#a9a8a3);--line:light-dark(#d6d6d2,#36373b);--panel:light-dark(#f3f3f1,#1b1c1f);--accent:light-dark(#d62a17,#ff5a45);--on-accent:#fff;--cl:.86;--cc:.12}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark;--cl:.44;--cc:.11}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--cl:.44;--cc:.11}}
@@ -24,7 +24,7 @@ html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-block:20px 12px}
-h1{font:700 40px/1.05 "Barlow Condensed","IBM Plex Sans KR",sans-serif;letter-spacing:-.01em;margin:0}
+h1{font:700 40px/1.05 "IBM Plex Sans KR",system-ui,sans-serif;letter-spacing:-.01em;margin:0}
 h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margin-left:10px;letter-spacing:0}
 .tabs{display:flex;gap:4px;margin-left:auto;background:var(--panel);border-radius:10px;padding:4px}
 .tabs button,.seg button{font:inherit;font-size:15px;border:0;background:none;color:var(--ink);padding:8px 14px;border-radius:7px;cursor:pointer;min-height:40px}
@@ -45,16 +45,16 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .readout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding-block:8px 20px;border-top:1px solid var(--ink)}
 @media(min-width:760px){.readout{grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:32px;align-items:end}}
 .now{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
-.now .chord{font:700 clamp(84px,14vw,148px)/.95 "Barlow Condensed",sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.now .chord{font:700 clamp(84px,14vw,148px)/.95 var(--cond);letter-spacing:-.02em;white-space:nowrap}
 .now .next{font-size:15px;color:var(--muted)}
-.now .next b{font:700 34px/1 "Barlow Condensed",sans-serif;color:var(--ink);margin-left:6px}
+.now .next b{font:700 34px/1 var(--cond);color:var(--ink);margin-left:6px}
 .meta{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--muted);margin-top:6px}
 .meta b{color:var(--ink);font-weight:600;white-space:nowrap}
 .strip{position:relative;display:flex;height:64px;border-radius:8px;overflow:hidden;cursor:pointer;background:var(--panel)}
-.strip div{height:100%;border-right:1px solid var(--bg);font:600 18px/64px "Barlow Condensed",sans-serif;padding-left:5px;overflow:hidden;white-space:nowrap;color:var(--ink)}
+.strip div{height:100%;border-right:1px solid var(--bg);font:600 18px/64px var(--cond);padding-left:5px;overflow:hidden;white-space:nowrap;color:var(--ink)}
 .strip .head{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--accent);pointer-events:none;border-radius:2px}
 .transport{display:flex;align-items:center;gap:12px;margin-top:12px;font-variant-numeric:tabular-nums;font-size:15px;color:var(--muted)}
-.transport .mini{display:none;font:700 28px/1 "Barlow Condensed",sans-serif;color:var(--ink);margin-left:auto}
+.transport .mini{display:none;font:700 28px/1 var(--cond);color:var(--ink);margin-left:auto}
 .play{width:48px;height:48px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);cursor:pointer;display:grid;place-items:center;flex:none}
 .play svg{width:20px;height:20px;fill:currentColor}
 @media(max-width:759px){.transport{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;margin-top:4px;border-bottom:1px solid var(--line)}.transport .mini{display:block}}
@@ -72,9 +72,9 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .bar:hover{background:var(--panel)}
 .bar.on{background:color-mix(in oklab,var(--accent) 12%,var(--bg))}
 .bar .no{position:absolute;top:3px;left:6px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-.bar .c{font:700 30px/1 "Barlow Condensed",sans-serif;white-space:nowrap;padding-bottom:2px;border-bottom:4px solid transparent}
+.bar .c{font:700 30px/1 var(--cond);white-space:nowrap;padding-bottom:2px;border-bottom:4px solid transparent}
 .bar .c.cont{color:var(--muted);font-weight:600;font-size:22px}
-.bar input{width:100%;font:700 22px/1.1 "Barlow Condensed",sans-serif;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.bar input{width:100%;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .bar input.bad{border-color:var(--accent)}
 .note{font-size:14px;color:var(--muted);padding-block:6px 40px}
 .empty{padding:28px 0;color:var(--muted)}
@@ -88,7 +88,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .pcs div.tone i{background:var(--accent)}
 .pcs div.tone{color:var(--ink);font-weight:600}
 .history{display:flex;flex-wrap:wrap;gap:6px;min-height:44px}
-.history span{font:700 22px/1 "Barlow Condensed",sans-serif;padding:8px 10px;border-radius:8px}
+.history span{font:700 22px/1 var(--cond);padding:8px 10px;border-radius:8px}
 .warn{border-left:3px solid var(--accent);padding:10px 14px;background:var(--panel);border-radius:0 8px 8px 0;font-size:15px;margin-top:12px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -145,6 +145,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
       <button class="btn" id="undo" disabled>되돌리기</button>
       <button class="btn" id="copy">복사</button>
       <button class="btn" id="save">.txt 저장</button>
+      <button class="btn" id="saveImg">이미지 저장</button>
     </div>
   </div>
 

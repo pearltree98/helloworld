@@ -7,6 +7,7 @@ import { buildBars, barChords, suggestBeatStep, suggestOffset, segmentAt } from 
 import { QUALITIES } from '../dsp/chords.js';
 import { renderProgression, toWav } from '../demo/synth.js';
 import { LiveChordDetector } from '../live/live.js';
+import { drawChart } from './image.js';
 
 {
 const SR = 22050;
@@ -53,6 +54,13 @@ async function toPcm(arrayBuffer) {
   return (await off.startRendering()).getChannelData(0);
 }
 
+// The single-file build carries the worker's code inline; the normal build loads src/worker.js.
+function makeWorker() {
+  const inline = document.getElementById('worker-src');
+  if (inline) return new Worker(URL.createObjectURL(new Blob([inline.textContent], { type: 'text/javascript' })));
+  return new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+}
+
 function analyseInWorker(pcm, onProgress) {
   return new Promise((resolve, reject) => {
     const fallback = async () => {
@@ -60,7 +68,7 @@ function analyseInWorker(pcm, onProgress) {
       try { resolve(extractFeatures(pcm, SR, { onProgress })); } catch (e) { reject(e); }
     };
     let worker;
-    try { worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' }); } catch { fallback(); return; }
+    try { worker = makeWorker(); } catch { fallback(); return; }
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') onProgress(data.value);
       else { worker.terminate(); data.type === 'done' ? resolve(data.features) : reject(new Error(data.message)); }
@@ -316,20 +324,35 @@ $('copy').onclick = async () => {
   if (!S.features) return;
   try { await navigator.clipboard.writeText(chartText()); flash($('copy'), '복사됨'); } catch { flash($('copy'), '복사 안 됨'); }
 };
+const baseName = () => S.name.replace(/\.[^.]+$/, '') || '코드';
+async function saveFile(filename, data, type) {
+  const dl = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
+  if (dl) { await dl.save({ filename, data }); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 $('save').onclick = async () => {
   if (!S.features) return;
-  const filename = `${S.name.replace(/\.[^.]+$/, '') || '코드'} 코드.txt`;
-  const data = chartText();
-  const dl = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
-  if (dl) {
-    try { await dl.save({ filename, data }); flash($('save'), '저장됨'); } catch { flash($('save'), '저장 취소'); }
-    return;
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type: 'text/plain;charset=utf-8' }));
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  try { await saveFile(`${baseName()} 코드.txt`, chartText(), 'text/plain;charset=utf-8'); flash($('save'), '저장됨'); } catch { flash($('save'), '저장 취소'); }
+};
+// A picture of the chart: for people who can only receive an image (e.g. by messenger).
+$('saveImg').onclick = async () => {
+  if (!S.features) return;
+  try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
+  const k = dispKey();
+  const canvas = drawChart(S.bars, {
+    title: baseName(),
+    subtitle: `키 ${keyLabelKo(k)}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
+    label,
+    rootOf: (seg) => transposeRoot(seg.root, S.transpose),
+  });
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  try { await saveFile(`${baseName()} 코드.png`, blob, 'image/png'); flash($('saveImg'), '저장됨'); } catch { flash($('saveImg'), '저장 취소'); }
 };
 function flash(btn, text) {
   const old = btn.dataset.label || btn.textContent;
@@ -367,7 +390,7 @@ function showTab(id) {
   if (id !== 'live') stopMic();
   if (id === 'live') checkMicPolicy();
   const want = id === 'live' ? '#live' : '';
-  if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search);
+  try { if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search); } catch { /* file:// on some browsers */ }
 }
 $('tab-file').onclick = () => showTab('file');
 $('tab-live').onclick = () => { audio.pause(); showTab('live'); };
@@ -388,7 +411,7 @@ function warnMic(text) {
   $('micWarn').innerHTML = text ? `<div class="warn">${text}</div>` : '';
 }
 const SANDBOX_MSG = '이 화면(claude.ai 미리보기 등 다른 페이지 안에 들어 있는 창)에서는 브라우저가 마이크를 막습니다. 파일 분석은 여기서도 되고, 마이크 모드는 이 앱을 PC에서 직접 열거나(README의 실행 방법) 웹에 올린 주소에서 쓸 수 있습니다.';
-const INSECURE_MSG = '마이크는 https 주소나 이 컴퓨터(localhost)에서 연 페이지에서만 쓸 수 있습니다.';
+const INSECURE_MSG = '이렇게 연 화면에서는 브라우저가 마이크를 허락하지 않습니다 (마이크는 https 주소나 PC에서 연 파일·localhost에서만 켜집니다). 파일 분석은 그대로 쓸 수 있습니다.';
 function checkMicPolicy() {
   const reason = !window.isSecureContext ? INSECURE_MSG : (!navigator.mediaDevices?.getUserMedia || micBlocked()) ? SANDBOX_MSG : '';
   $('micBtn').disabled = !!reason;
