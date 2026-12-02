@@ -50,6 +50,30 @@ npm run build                                       # src/를 고친 뒤 한 파
 node tools/check-offline.cjs 곡.wav 출력폴더 --video  # 오프라인·폰 화면으로 확인, 영상까지 (Playwright)
 ```
 
+## 웹사이트 (Vercel) · 홈 화면에 설치
+
+정적 사이트라 빌드 과정이 없습니다. https 주소에서는 **폰에서도 마이크 모드가 켜지고**, 브라우저 메뉴의 "홈 화면에 추가"로 앱처럼 설치할 수 있습니다(PWA). 한 번 열어 두면 인터넷이 끊겨도 동작합니다(`sw.js`).
+사이트에서는 안드로이드 앱(APK)과 한 파일 오프라인판도 내려받을 수 있습니다.
+
+```bash
+npm run build && node tools/build-site.mjs        # site/ 에 올릴 파일만 모음 (APK가 빌드돼 있으면 포함)
+VERCEL_TOKEN=… node tools/deploy-vercel.mjs --team team_…   # Vercel REST API로 운영 배포
+```
+
+## 안드로이드 앱 (APK)
+
+`android/`: 한 파일판을 앱 안에 넣어 보여 주는 WebView 앱입니다(약 100KB). **인터넷 권한이 없고** 모든 분석이 폰 안에서 이뤄집니다. 권한은 마이크뿐입니다.
+- 안드로이드 10 이상. 이미지는 사진첩의 `Pictures/코드 따기`, 영상은 `Movies/코드 따기`, .txt는 `Download/코드 따기`에 저장됩니다.
+- 설치: APK를 폰에서 열고 "출처를 알 수 없는 앱 설치"를 허용합니다. **모바일펜스처럼 앱 설치를 막는 관리 앱이 있으면 설치되지 않습니다** — 그때는 위의 이미지·영상 방법을 쓰세요.
+
+```bash
+npm run build                                   # dist/chord-finder.html (앱에 들어갈 파일)
+cd android && ANDROID_HOME=<SDK 경로> ./gradlew assembleRelease
+# → app/build/outputs/apk/release/app-release.apk
+```
+
+서명: `CF_KEYSTORE`, `CF_KEYSTORE_PASSWORD`(, `CF_KEY_ALIAS`) 환경 변수로 키를 주면 그 키로 서명합니다. 없으면 빌드한 컴퓨터의 디버그 키로 서명되어, **다른 컴퓨터에서 빌드한 새 버전은 기존 앱 위에 업데이트되지 않습니다**(지우고 다시 설치). 계속 배포할 거라면 키를 하나 만들어 안전한 곳에 보관하세요.
+
 ## 얼마나 맞나 (정직한 기대치)
 
 | 시험 음원 | 기본(장·단) | 자세히 |
@@ -92,6 +116,8 @@ src/live/live.js      실시간 코드 검출기
 src/ui/app.js         화면 로직
 src/ui/image.js       코드표를 PNG 이미지(쪽 나눔)로 그리기
 src/ui/video.js       따라 치기 영상 (canvas + 원곡 소리를 MediaRecorder로 녹화)
+manifest.webmanifest, sw.js, icons/   설치형 웹앱(PWA): 이름·아이콘·오프라인
+android/              안드로이드 앱 (WebView + WebViewAssetLoader, 저장은 MediaStore)
 src/worker.js         분석을 Web Worker에서 실행
 src/demo/synth.js     정답이 있는 합성 진행 생성기 (데모 곡, 테스트)
 test/                 node --test (FFT, 이름 표기, 마디, 정확도, 실시간)
@@ -99,6 +125,8 @@ tools/eval.mjs        실제 음원 분석 CLI (ffmpeg 필요): node tools/eval.
 tools/render_gm.py    GM 사운드폰트로 정답 있는 시험곡 만들기
 tools/build-single.mjs  한 파일 오프라인판(dist/chord-finder.html) 만들기 — 의존성 없는 작은 번들러
 tools/check-offline.cjs 한 파일판을 네트워크 차단 + 폰 화면으로 검사
+tools/build-site.mjs  Vercel에 올릴 site/ 만들기
+tools/deploy-vercel.mjs  site/를 Vercel REST API로 배포
 ```
 
 ```bash

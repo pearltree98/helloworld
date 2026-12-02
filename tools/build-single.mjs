@@ -64,8 +64,8 @@ export function buildSingle() {
     if (/<\/script/i.test(code)) throw new Error(`${name} code contains "</script"`);
   }
   let html = readFileSync(join(ROOT, 'index.html'), 'utf8');
-  // No web fonts: the file must work with the network blocked (system fonts take over).
-  html = html.replace(/^\s*<link[^>]+fonts\.googleapis\.com[^>]*>\s*$/gm, '');
+  // No web fonts, manifest or icons: the file must work alone with the network blocked.
+  html = html.replace(/^\s*<link[^>]*>\s*$/gm, '');
   const tag = '<script type="module" src="src/ui/app.js"></script>';
   if (!html.includes(tag)) throw new Error('index.html: app script tag not found');
   const stamp = `<!-- 코드 따기 · 한 파일 오프라인판 · 인터넷 없이 이 파일만으로 동작합니다. 고치려면 저장소의 src/를 수정하고 npm run build -->`;

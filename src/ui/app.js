@@ -327,7 +327,25 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(chartText()); flash($('copy'), '복사됨'); } catch { flash($('copy'), '복사 안 됨'); }
 };
 const baseName = () => S.name.replace(/\.[^.]+$/, '') || '코드';
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+// Saves where this copy of the app can: the Android app's gallery/Downloads,
+// claude.ai's download prompt, or a normal browser download.
 async function saveFile(filename, data, type) {
+  const android = window.AndroidBridge;
+  if (android?.save) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type });
+    const mime = (blob.type || type || 'application/octet-stream').split(';')[0];
+    const result = android.save(filename, mime, await blobToBase64(blob));
+    if (result !== 'ok') throw new Error(result);
+    return;
+  }
   const dl = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
   if (dl) { await dl.save({ filename, data }); return; }
   const a = document.createElement('a');
@@ -380,6 +398,9 @@ $('makeVideo').onclick = async () => {
   audio.pause();
   try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
   videoJob = new AbortController();
+  // Recording stops if the screen sleeps: keep it on while the video is made.
+  window.AndroidBridge?.keepScreenOn?.(true);
+  const wake = await navigator.wakeLock?.request?.('screen').catch(() => null);
   $('vpanel').hidden = false;
   $('vcancel').hidden = false;
   $('makeVideo').disabled = true;
@@ -400,6 +421,8 @@ $('makeVideo').onclick = async () => {
     $('vstatus').textContent = `영상을 만들지 못했습니다 (${err?.message || err}).`;
   } finally {
     videoJob = null;
+    window.AndroidBridge?.keepScreenOn?.(false);
+    wake?.release?.().catch(() => {});
     $('vcancel').hidden = true;
     $('makeVideo').disabled = false;
   }
@@ -544,6 +567,17 @@ function renderLive(r) {
 function colourRaw(seg) {
   const hue = ((seg.root * 7) % 12) * 30 + 15;
   return `oklch(var(--cl) calc(var(--cc) * ${MINORISH.has(seg.quality) ? 0.45 : 1}) ${hue})`;
+}
+
+// ---------- installable web app ----------
+// On the hosted site (https, not inside another page or the Android app):
+// offline support and, if the site carries one, a link to the Android app.
+const hosted = location.protocol === 'https:' && window.top === window && !window.AndroidBridge;
+if (hosted && 'serviceWorker' in navigator && document.querySelector('link[rel="manifest"]')) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
+}
+if (hosted) {
+  fetch('chord-finder.apk', { method: 'HEAD' }).then((r) => { if (r.ok) $('getApk').hidden = false; }).catch(() => {});
 }
 
 // ---------- start ----------
