@@ -1,5 +1,7 @@
 # 코드 따기 (chord-finder)
 
+**사이트: https://chord-finder-nine.vercel.app** · 안드로이드 앱: 사이트 아래쪽 "코드 따기 APK 받기"
+
 음악 파일을 듣거나 마이크로 들리는 소리를 듣고 **코드 진행·조(Key)·템포**를 적어 주는 브라우저 앱입니다.
 설치할 것이 없고, 오디오는 기기 안에서만 분석되며 어디에도 올라가지 않습니다.
 
@@ -55,9 +57,12 @@ node tools/check-offline.cjs 곡.wav 출력폴더 --video  # 오프라인·폰 �
 정적 사이트라 빌드 과정이 없습니다. https 주소에서는 **폰에서도 마이크 모드가 켜지고**, 브라우저 메뉴의 "홈 화면에 추가"로 앱처럼 설치할 수 있습니다(PWA). 한 번 열어 두면 인터넷이 끊겨도 동작합니다(`sw.js`).
 사이트에서는 안드로이드 앱(APK)과 한 파일 오프라인판도 내려받을 수 있습니다.
 
+배포: Vercel이 GitHub 저장소의 커밋을 직접 가져가 `vercel.json`대로 빌드합니다(`node tools/build-site.mjs` → `site/`). 토큰이 필요 없습니다.
+APK는 Vercel 빌드에 안드로이드 도구가 없어서, 커밋된 `dist/chord-finder.apk`를 씁니다. 앱을 고치면 APK를 다시 빌드해 이 파일을 바꿔 커밋하세요.
+
 ```bash
-npm run build && node tools/build-site.mjs        # site/ 에 올릴 파일만 모음 (APK가 빌드돼 있으면 포함)
-VERCEL_TOKEN=… node tools/deploy-vercel.mjs --team team_…   # Vercel REST API로 운영 배포
+npm run build && node tools/build-site.mjs        # 같은 사이트를 로컬에서 만들어 보기
+VERCEL_TOKEN=… node tools/deploy-vercel.mjs --team team_…   # (대안) 토큰으로 직접 올리기
 ```
 
 ## 안드로이드 앱 (APK)
