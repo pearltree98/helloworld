@@ -4,7 +4,7 @@
 import { extractPeaks, estimateTuning, semitoneSpectrogram } from './spectrum.js';
 import { harmonicMask, chromagram } from './chroma.js';
 import { onsetEnvelope, estimateTempo, trackBeats, beatGrid } from './beats.js';
-import { chordStates, scoreCell, viterbi, toSegments, DEFAULTS } from './chords.js';
+import { chordStates, scoreCell, viterbi, absorbShortRuns, toSegments, DEFAULTS } from './chords.js';
 import { estimateKey } from './key.js';
 
 /**
@@ -74,7 +74,7 @@ export function extractFeatures(pcm, sr, { onProgress = () => {} } = {}) {
 export function decode(features, { vocab = 'basic', params = DEFAULTS } = {}) {
   const states = chordStates(vocab, params);
   const scores = features.treble.map((t, i) => scoreCell(t, features.bass[i], features.level[i], states, params));
-  const path = viterbi(scores, params);
+  const path = absorbShortRuns(viterbi(scores, params), scores);
   const segments = toSegments(path, features.cells, states);
   // Pitch-class profile of the track (loud cells count more), treble plus bass.
   const profile = new Float32Array(12);

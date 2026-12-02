@@ -61,6 +61,29 @@ test('bars group beats and list chord changes', () => {
   assert.equal(buildBars(cells, [C, G, F], { beatStep: 2 }).length, 2);
 });
 
+test('a chord that starts between counted beats still shows in its bar', () => {
+  const cells = Array.from({ length: 17 }, (_, i) => i * 0.5); // 16 beats
+  // Counting every other beat (beatStep 2), these chords start on odd beats.
+  const segs = [
+    { start: 0, end: 1.5, root: 0, quality: 'maj' },
+    { start: 1.5, end: 2.5, root: 7, quality: 'maj' },
+    { start: 2.5, end: 8, root: 9, quality: 'min' },
+  ];
+  const bars = buildBars(cells, segs, { beatStep: 2 });
+  const first = barChords(bars[0]);
+  assert.deepEqual(first.map((c) => c.seg.root), [0, 7, 9]);
+  assert.equal(first[1].beat, 1.5);
+  assert.equal(first[1].time, 1.5);
+});
+
+test('a chord change a hair off the bar line does not leave a sliver', () => {
+  const cells = Array.from({ length: 9 }, (_, i) => i * 0.5);
+  const segs = [{ start: 0, end: 2.03, root: 0, quality: 'maj' }, { start: 2.03, end: 4, root: 5, quality: 'maj' }];
+  const bars = buildBars(cells, segs);
+  assert.deepEqual(barChords(bars[1]).map((c) => c.seg.root), [5]);
+  assert.equal(barChords(bars[1])[0].time, 2.03);
+});
+
 test('beat step halves double-time tracking only when chords are long', () => {
   const cells = Array.from({ length: 65 }, (_, i) => i * 0.4);
   const long = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ start: i * 3.2, end: (i + 1) * 3.2, root: i % 4, quality: 'maj' }));

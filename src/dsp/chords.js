@@ -121,6 +121,31 @@ export function viterbi(scores, params = DEFAULTS) {
   return path;
 }
 
+/**
+ * A chord heard for less than `minCells` cells (default: one beat = two
+ * half-beat cells) is almost always noise: give those cells to the neighbouring
+ * chord that scores better on them.
+ */
+export function absorbShortRuns(path, scores, minCells = 2) {
+  const p = Int32Array.from(path);
+  for (;;) {
+    let a = 0, found = -1;
+    const runs = [];
+    for (let i = 1; i <= p.length; i++) {
+      if (i === p.length || p[i] !== p[a]) { runs.push([a, i]); a = i; }
+    }
+    if (runs.length < 2) return p;
+    for (let r = 0; r < runs.length; r++) if (runs[r][1] - runs[r][0] < minCells) { found = r; break; }
+    if (found < 0) return p;
+    const [from, to] = runs[found];
+    const prev = found > 0 ? p[runs[found - 1][0]] : -1;
+    const next = found < runs.length - 1 ? p[runs[found + 1][0]] : -1;
+    const total = (st) => { let t = 0; for (let k = from; k < to; k++) t += scores[k][st]; return t; };
+    const pick = prev < 0 ? next : next < 0 ? prev : total(prev) >= total(next) ? prev : next;
+    p.fill(pick, from, to);
+  }
+}
+
 /** Collapses a per-cell state path into [{start, end, root, quality}] segments. */
 export function toSegments(path, cellTimes, states) {
   const segs = [];

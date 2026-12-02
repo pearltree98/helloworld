@@ -65,6 +65,8 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .controls{display:flex;flex-wrap:wrap;gap:14px 28px;padding-block:16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);align-items:flex-end}
 .ctl{display:flex;flex-direction:column;gap:6px}
 .ctl>span{font-size:14px;color:var(--muted)}
+.ctl .hint{font-size:13px;color:var(--muted);max-width:22em}
+.seg button small{font-size:13px;font-weight:400;color:var(--muted);margin-left:4px}
 .ctl .row{display:flex;align-items:center;gap:6px}
 .seg{display:flex;gap:2px;background:var(--panel);border-radius:10px;padding:3px}
 .icon{width:44px;padding:0;justify-content:center;font-size:20px}
@@ -76,13 +78,16 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .vinfo .progress{width:100%}
 .chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-block:20px 8px}
 @media(max-width:600px){.chart{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:34px}h1 span{display:block;margin:2px 0 0}.tabs{margin-left:0}.actions{margin-left:0}}
-.bar{position:relative;border-left:2px solid var(--ink);padding:20px 6px 10px;min-height:76px;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));align-items:end;cursor:pointer}
+.bar{position:relative;border-left:2px solid var(--ink);padding:20px 6px 10px;min-height:76px;display:flex;flex-wrap:wrap;align-items:flex-end;align-content:flex-end;gap:4px 8px;cursor:pointer}
 .bar:hover{background:var(--panel)}
 .bar.on{background:color-mix(in oklab,var(--accent) 12%,var(--bg))}
 .bar .no{position:absolute;top:3px;left:6px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-.bar .c{font:700 30px/1 var(--cond);white-space:nowrap;padding-bottom:2px;border-bottom:4px solid transparent}
+/* Each chord takes at least its own width (never overlapping: it wraps instead) and grows with the beats it lasts. */
+.bar .c{flex:var(--span,1) 1 auto;min-width:max-content;font:700 30px/1 var(--cond);white-space:nowrap;padding-bottom:2px;border-bottom:4px solid transparent}
+.bar.busy .c{font-size:23px}
 .bar .c.cont{color:var(--muted);font-weight:600;font-size:22px}
-.bar input{width:100%;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.bar.busy .c.cont{font-size:19px}
+.bar input{flex:var(--span,1) 1 5.2em;min-width:5.2em;width:5.2em;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .bar input.bad{border-color:var(--accent)}
 .note{font-size:14px;color:var(--muted);padding-block:6px 40px}
 .empty{padding:28px 0;color:var(--muted)}
@@ -144,7 +149,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
     <div class="ctl"><span>코드 종류</span><div class="seg" id="vocab">
       <button aria-pressed="true" data-v="basic">기본 (장·단)</button>
       <button aria-pressed="false" data-v="full">자세히 (7·sus·dim)</button></div></div>
-    <div class="ctl"><span>템포 (BPM)</span><div class="seg" id="tempo"></div></div>
+    <div class="ctl"><span>박자 빠르기 (1분에 몇 박, BPM)</span><div class="seg" id="tempo"></div><small class="hint">4박이 한 마디입니다. 마디가 곡과 안 맞으면 바꿔 보세요.</small></div>
     <div class="ctl"><span>1마디 시작</span><div class="row">
       <button class="btn icon" id="offL" aria-label="한 박 앞으로">‹</button>
       <button class="btn icon" id="offR" aria-label="한 박 뒤로">›</button></div></div>
@@ -818,6 +823,31 @@ function viterbi(scores, params = DEFAULTS) {
   return path;
 }
 
+/**
+ * A chord heard for less than `minCells` cells (default: one beat = two
+ * half-beat cells) is almost always noise: give those cells to the neighbouring
+ * chord that scores better on them.
+ */
+function absorbShortRuns(path, scores, minCells = 2) {
+  const p = Int32Array.from(path);
+  for (;;) {
+    let a = 0, found = -1;
+    const runs = [];
+    for (let i = 1; i <= p.length; i++) {
+      if (i === p.length || p[i] !== p[a]) { runs.push([a, i]); a = i; }
+    }
+    if (runs.length < 2) return p;
+    for (let r = 0; r < runs.length; r++) if (runs[r][1] - runs[r][0] < minCells) { found = r; break; }
+    if (found < 0) return p;
+    const [from, to] = runs[found];
+    const prev = found > 0 ? p[runs[found - 1][0]] : -1;
+    const next = found < runs.length - 1 ? p[runs[found + 1][0]] : -1;
+    const total = (st) => { let t = 0; for (let k = from; k < to; k++) t += scores[k][st]; return t; };
+    const pick = prev < 0 ? next : next < 0 ? prev : total(prev) >= total(next) ? prev : next;
+    p.fill(pick, from, to);
+  }
+}
+
 /** Collapses a per-cell state path into [{start, end, root, quality}] segments. */
 function toSegments(path, cellTimes, states) {
   const segs = [];
@@ -830,7 +860,7 @@ function toSegments(path, cellTimes, states) {
   return segs;
 }
 
-return { QUALITIES, VOCABS, NO_CHORD, DEFAULTS, template, chordStates, scoreCell, viterbi, toSegments };
+return { QUALITIES, VOCABS, NO_CHORD, DEFAULTS, template, chordStates, scoreCell, viterbi, absorbShortRuns, toSegments };
 })();
 
 const __m_src_dsp_key_js = (() => {
@@ -910,7 +940,7 @@ const __m_src_dsp_analyze_js = (() => {
 const { extractPeaks, estimateTuning, semitoneSpectrogram } = __m_src_dsp_spectrum_js;
 const { harmonicMask, chromagram } = __m_src_dsp_chroma_js;
 const { onsetEnvelope, estimateTempo, trackBeats, beatGrid } = __m_src_dsp_beats_js;
-const { chordStates, scoreCell, viterbi, toSegments, DEFAULTS } = __m_src_dsp_chords_js;
+const { chordStates, scoreCell, viterbi, absorbShortRuns, toSegments, DEFAULTS } = __m_src_dsp_chords_js;
 const { estimateKey } = __m_src_dsp_key_js;
 
 /**
@@ -980,7 +1010,7 @@ function extractFeatures(pcm, sr, { onProgress = () => {} } = {}) {
 function decode(features, { vocab = 'basic', params = DEFAULTS } = {}) {
   const states = chordStates(vocab, params);
   const scores = features.treble.map((t, i) => scoreCell(t, features.bass[i], features.level[i], states, params));
-  const path = viterbi(scores, params);
+  const path = absorbShortRuns(viterbi(scores, params), scores);
   const segments = toSegments(path, features.cells, states);
   // Pitch-class profile of the track (loud cells count more), treble plus bass.
   const profile = new Float32Array(12);
@@ -1653,6 +1683,31 @@ function viterbi(scores, params = DEFAULTS) {
   return path;
 }
 
+/**
+ * A chord heard for less than `minCells` cells (default: one beat = two
+ * half-beat cells) is almost always noise: give those cells to the neighbouring
+ * chord that scores better on them.
+ */
+function absorbShortRuns(path, scores, minCells = 2) {
+  const p = Int32Array.from(path);
+  for (;;) {
+    let a = 0, found = -1;
+    const runs = [];
+    for (let i = 1; i <= p.length; i++) {
+      if (i === p.length || p[i] !== p[a]) { runs.push([a, i]); a = i; }
+    }
+    if (runs.length < 2) return p;
+    for (let r = 0; r < runs.length; r++) if (runs[r][1] - runs[r][0] < minCells) { found = r; break; }
+    if (found < 0) return p;
+    const [from, to] = runs[found];
+    const prev = found > 0 ? p[runs[found - 1][0]] : -1;
+    const next = found < runs.length - 1 ? p[runs[found + 1][0]] : -1;
+    const total = (st) => { let t = 0; for (let k = from; k < to; k++) t += scores[k][st]; return t; };
+    const pick = prev < 0 ? next : next < 0 ? prev : total(prev) >= total(next) ? prev : next;
+    p.fill(pick, from, to);
+  }
+}
+
 /** Collapses a per-cell state path into [{start, end, root, quality}] segments. */
 function toSegments(path, cellTimes, states) {
   const segs = [];
@@ -1665,7 +1720,7 @@ function toSegments(path, cellTimes, states) {
   return segs;
 }
 
-return { QUALITIES, VOCABS, NO_CHORD, DEFAULTS, template, chordStates, scoreCell, viterbi, toSegments };
+return { QUALITIES, VOCABS, NO_CHORD, DEFAULTS, template, chordStates, scoreCell, viterbi, absorbShortRuns, toSegments };
 })();
 
 const __m_src_dsp_key_js = (() => {
@@ -1745,7 +1800,7 @@ const __m_src_dsp_analyze_js = (() => {
 const { extractPeaks, estimateTuning, semitoneSpectrogram } = __m_src_dsp_spectrum_js;
 const { harmonicMask, chromagram } = __m_src_dsp_chroma_js;
 const { onsetEnvelope, estimateTempo, trackBeats, beatGrid } = __m_src_dsp_beats_js;
-const { chordStates, scoreCell, viterbi, toSegments, DEFAULTS } = __m_src_dsp_chords_js;
+const { chordStates, scoreCell, viterbi, absorbShortRuns, toSegments, DEFAULTS } = __m_src_dsp_chords_js;
 const { estimateKey } = __m_src_dsp_key_js;
 
 /**
@@ -1815,7 +1870,7 @@ function extractFeatures(pcm, sr, { onProgress = () => {} } = {}) {
 function decode(features, { vocab = 'basic', params = DEFAULTS } = {}) {
   const states = chordStates(vocab, params);
   const scores = features.treble.map((t, i) => scoreCell(t, features.bass[i], features.level[i], states, params));
-  const path = viterbi(scores, params);
+  const path = absorbShortRuns(viterbi(scores, params), scores);
   const segments = toSegments(path, features.cells, states);
   // Pitch-class profile of the track (loud cells count more), treble plus bass.
   const profile = new Float32Array(12);
@@ -1986,28 +2041,60 @@ function buildBars(cells, segments, { beatStep = 1, offset = 0, beatsPerBar = 4 
   const mk = (from, to) => {
     const beats = [];
     for (let i = from; i < to; i++) beats.push(segmentAt(segments, beatTimes[i] + 1e-3));
-    return { start: beatTimes[from], end: to < beatTimes.length ? beatTimes[to] : end, beats, times: beatTimes.slice(from, to) };
+    const start = beatTimes[from], stop = to < beatTimes.length ? beatTimes[to] : end;
+    return { start, end: stop, beats, times: beatTimes.slice(from, to), chords: chordsIn(segments, start, stop, to - from) };
   };
   if (o > 0) bars.push(mk(0, Math.min(o, beatTimes.length)));
   for (let i = o; i < beatTimes.length; i += beatsPerBar) bars.push(mk(i, Math.min(i + beatsPerBar, beatTimes.length)));
   // Drop silent bars at the very start and end.
-  const silent = (b) => b.beats.every((s) => !s || s.root < 0);
+  const silent = (b) => b.chords.every((c) => c.seg.root < 0);
   while (bars.length && silent(bars[0])) bars.shift();
   while (bars.length && silent(bars[bars.length - 1])) bars.pop();
   return bars;
 }
 
-/** Chords that start within a bar: [{seg, beat}] (first beat always listed). */
-function barChords(bar) {
-  const out = [];
-  bar.beats.forEach((s, i) => {
-    const prev = out[out.length - 1];
-    if (!prev || prev.seg !== s) out.push({ seg: s, beat: i });
-  });
-  return out;
+/**
+ * Every chord sounding in [start, end), as {seg, from, to}. Slivers shorter than
+ * 0.3 beat (a chord change a hair off the bar line) are dropped and the
+ * neighbours stretched, so the bar reads cleanly.
+ */
+function chordsIn(segments, start, end, nBeats) {
+  const minLen = (0.3 * (end - start)) / Math.max(1, nBeats);
+  let parts = segments
+    .filter((s) => s.end > start + 1e-3 && s.start < end - 1e-3)
+    .map((s) => ({ seg: s, from: Math.max(s.start, start), to: Math.min(s.end, end) }));
+  if (parts.length > 1) parts = parts.filter((p) => p.to - p.from >= minLen);
+  // Dropping a sliver can leave the same chord twice in a row: show it once.
+  parts = parts.filter((p, i) => i === 0 || p.seg.root !== parts[i - 1].seg.root || p.seg.quality !== parts[i - 1].seg.quality);
+  if (!parts.length) return [];
+  parts[0].from = start;
+  parts[parts.length - 1].to = end;
+  for (let i = 1; i < parts.length; i++) parts[i - 1].to = parts[i].from;
+  return parts;
 }
 
-return { segmentAt, suggestBeatStep, beatTimesFor, suggestOffset, buildBars, barChords };
+/**
+ * The chords of a bar for display: [{seg, beat, span, time}], where beat and
+ * span are in beats (fractional when a chord changes between beats).
+ */
+function barChords(bar) {
+  const n = bar.beats.length || 1;
+  const len = bar.end - bar.start || 1;
+  return (bar.chords || []).map((c) => ({
+    seg: c.seg,
+    beat: ((c.from - bar.start) / len) * n,
+    span: ((c.to - c.from) / len) * n,
+    time: Math.max(c.from, Math.min(c.seg.start, c.to)), // where an edit takes effect
+  }));
+}
+
+/** Whether a bar opens with the chord the previous bar ended on. */
+function continues(bar, prevBar) {
+  const first = bar.chords?.[0], last = prevBar?.chords?.[prevBar.chords.length - 1];
+  return !!(first && last && first.seg === last.seg);
+}
+
+return { segmentAt, suggestBeatStep, beatTimesFor, suggestOffset, buildBars, barChords, continues };
 })();
 
 const __m_src_demo_synth_js = (() => {
@@ -2270,9 +2357,10 @@ return { LiveChordDetector };
 
 const __m_src_ui_image_js = (() => {
 // Draws the chord chart as PNG-ready pages (1080 px wide, each page about one
-// phone screen tall), for people who can only receive pictures.
+// phone screen tall), for people who can only receive pictures. The bar
+// drawing is shared with the play-along video.
 
-const { barChords } = __m_src_dsp_bars_js;
+const { barChords, continues } = __m_src_dsp_bars_js;
 
 const COND = '"Barlow Condensed","Roboto Condensed","sans-serif-condensed","Arial Narrow",sans-serif';
 const TEXT = '"IBM Plex Sans KR","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -2280,7 +2368,7 @@ const INK = '#141414';
 const MUTED = '#6b6b68';
 const ACCENT = '#d62a17';
 const MINORISH = new Set(['min', 'm7', 'dim']);
-const ROWS_PER_PAGE = 12; // 48 bars: 1080×1676, roughly a phone screen
+const PAGE_ROWS_HEIGHT = 12 * 118; // about 48 bars per page: 1080×1676, roughly a phone screen
 
 /** Light colour for a chord's underline: hue follows the circle of fifths. */
 function chordHsl(root, quality) {
@@ -2290,35 +2378,69 @@ function chordHsl(root, quality) {
 }
 
 /**
- * One bar cell: bar line, number, chord names placed by beat, colour underline.
- * `s` scales every size (1 = 118 px tall row).
+ * Where each chord name of a bar goes. Names sit at their beat on one line when
+ * they fit at a readable size; otherwise they flow onto more lines at a smaller
+ * size, never overlapping and never squeezed out of shape.
+ * `s` scales every size (1 = 118 px tall single-line row).
+ * @returns {{lines: Array<Array<{text, x, size, weight, cont, under, seg}>>, height: number}}
  */
-function drawBar(g, bar, prevBar, number, x, y, cw, { label, rootOf, s = 1, highlight = false }) {
-  const row = 118 * s;
+function layoutBar(g, bar, prevBar, cw, { label, s = 1 }) {
+  const items = barChords(bar);
+  const n = bar.beats.length || 1;
+  const inner = cw - 20 * s;
+  const measure = (text, size, weight) => { g.font = `${weight} ${size}px ${COND}`; return g.measureText(text).width; };
+  const entries = items.map((it, j) => {
+    const cont = j === 0 && continues(bar, prevBar);
+    return { it, seg: it.seg, cont, text: label(it.seg), weight: cont ? 600 : 700 };
+  });
+  let fits = true;
+  const one = entries.map((e) => {
+    const from = (e.it.beat / n) * inner;
+    const width = ((e.it.beat + e.it.span) / n) * inner - from;
+    let size = (e.cont ? 34 : 46) * s;
+    const w = measure(e.text, size, e.weight);
+    if (w > width - 8 * s) size = (size * (width - 8 * s)) / w;
+    if (size < 30 * s) fits = false;
+    return { ...e, x: from, size, under: width - 10 * s };
+  });
+  if (fits) return { lines: [one], height: 118 * s };
+  const lines = [[]];
+  let x = 0;
+  for (const e of entries) {
+    const size = 32 * s;
+    const w = Math.min(inner, measure(e.text, size, e.weight));
+    if (x > 0 && x + w > inner) { lines.push([]); x = 0; }
+    lines[lines.length - 1].push({ ...e, x, size, under: w });
+    x += w + 16 * s;
+  }
+  return { lines, height: (64 + lines.length * 48) * s };
+}
+
+/** Draws a bar laid out by layoutBar into a row of height `rowH`. */
+function drawBar(g, layout, number, x, y, cw, rowH, { rootOf, s = 1, highlight = false }) {
   if (highlight) {
     g.fillStyle = 'rgba(214,42,23,0.12)';
-    g.fillRect(x, y, cw - 6 * s, row - 8 * s);
+    g.fillRect(x, y, cw - 6 * s, rowH - 8 * s);
   }
   g.fillStyle = INK;
-  g.fillRect(x, y + 8 * s, 3 * s, row - 22 * s);
+  g.fillRect(x, y + 8 * s, 3 * s, rowH - 22 * s);
   g.fillStyle = MUTED;
   g.font = `400 ${20 * s}px ${TEXT}`;
   g.fillText(String(number), x + 12 * s, y + 32 * s);
-  const n = bar.beats.length || 1;
-  const items = barChords(bar);
   const inner = cw - 20 * s;
-  items.forEach((it, j) => {
-    const seg = it.seg;
-    const from = x + 12 * s + (it.beat / n) * inner;
-    const to = x + 12 * s + ((items[j + 1]?.beat ?? n) / n) * inner;
-    const cont = j === 0 && seg && prevBar && prevBar.beats[prevBar.beats.length - 1] === seg;
-    g.fillStyle = cont ? MUTED : INK;
-    g.font = `${cont ? 600 : 700} ${(cont ? 34 : 46) * s}px ${COND}`;
-    g.fillText(label(seg), from, y + 84 * s, Math.max(20 * s, to - from - 8 * s));
-    const c = seg ? chordHsl(rootOf(seg), seg.quality) : null;
-    if (c) {
-      g.fillStyle = c;
-      g.fillRect(from, y + 94 * s, Math.max(8 * s, to - from - 10 * s), 6 * s);
+  const single = layout.lines.length === 1;
+  layout.lines.forEach((line, k) => {
+    const base = y + (single ? 84 : 70 + k * 48) * s;
+    for (const e of line) {
+      const left = x + 12 * s + e.x;
+      g.font = `${e.weight} ${e.size}px ${COND}`;
+      g.fillStyle = e.cont ? MUTED : INK;
+      g.fillText(e.text, left, base, Math.max(10 * s, inner - e.x));
+      const c = e.seg ? chordHsl(rootOf(e.seg), e.seg.quality) : null;
+      if (c) {
+        g.fillStyle = c;
+        g.fillRect(left, base + (single ? 10 : 7) * s, Math.max(8 * s, e.under), (single ? 6 : 5) * s);
+      }
     }
   });
 }
@@ -2329,14 +2451,24 @@ function drawBar(g, bar, prevBar, number, x, y, cw, { label, rootOf, s = 1, high
  * @param {{title:string, subtitle:string, label:(seg)=>string, rootOf:(seg)=>number}} o
  */
 function drawChartPages(bars, { title, subtitle, label, rootOf, makeCanvas = () => document.createElement('canvas') }) {
-  const W = 1080, PAD = 56, COLS = 4, ROW = 118, HEAD = 176, FOOT = 84;
-  const perPage = ROWS_PER_PAGE * COLS;
-  const pages = Math.max(1, Math.ceil(bars.length / perPage));
-  const out = [];
-  for (let p = 0; p < pages; p++) {
-    const slice = bars.slice(p * perPage, (p + 1) * perPage);
-    const rows = Math.max(1, Math.ceil(slice.length / COLS));
-    const H = HEAD + rows * ROW + FOOT;
+  const W = 1080, PAD = 56, COLS = 4, HEAD = 176, FOOT = 84;
+  const cw = (W - 2 * PAD) / COLS;
+  const g0 = makeCanvas().getContext('2d');
+  const layouts = bars.map((b, i) => layoutBar(g0, b, bars[i - 1], cw, { label }));
+  // Rows of four bars, each as tall as its tallest bar; pages break between rows.
+  const rows = [];
+  for (let i = 0; i < bars.length; i += COLS) {
+    rows.push({ first: i, height: Math.max(...layouts.slice(i, i + COLS).map((l) => l.height)) });
+  }
+  const pages = [[]];
+  let used = 0;
+  for (const r of rows) {
+    if (used + r.height > PAGE_ROWS_HEIGHT && pages[pages.length - 1].length) { pages.push([]); used = 0; }
+    pages[pages.length - 1].push(r);
+    used += r.height;
+  }
+  return pages.map((pageRows, p) => {
+    const H = HEAD + Math.max(118, pageRows.reduce((a, r) => a + r.height, 0)) + FOOT;
     const canvas = makeCanvas();
     canvas.width = W;
     canvas.height = H;
@@ -2345,12 +2477,12 @@ function drawChartPages(bars, { title, subtitle, label, rootOf, makeCanvas = () 
     g.fillRect(0, 0, W, H);
     g.fillStyle = INK;
     g.font = `700 46px ${TEXT}`;
-    g.fillText(title, PAD, 84, W - 2 * PAD - (pages > 1 ? 120 : 0));
-    if (pages > 1) {
+    g.fillText(title, PAD, 84, W - 2 * PAD - (pages.length > 1 ? 120 : 0));
+    if (pages.length > 1) {
       g.fillStyle = MUTED;
       g.font = `600 30px ${TEXT}`;
       g.textAlign = 'right';
-      g.fillText(`${p + 1}/${pages}쪽`, W - PAD, 84);
+      g.fillText(`${p + 1}/${pages.length}쪽`, W - PAD, 84);
       g.textAlign = 'left';
     }
     g.fillStyle = MUTED;
@@ -2358,20 +2490,22 @@ function drawChartPages(bars, { title, subtitle, label, rootOf, makeCanvas = () 
     g.fillText(subtitle, PAD, 128, W - 2 * PAD);
     g.fillStyle = INK;
     g.fillRect(PAD, 150, W - 2 * PAD, 3);
-    const cw = (W - 2 * PAD) / COLS;
-    slice.forEach((bar, k) => {
-      const i = p * perPage + k;
-      drawBar(g, bar, bars[i - 1], i + 1, PAD + (k % COLS) * cw, HEAD + Math.floor(k / COLS) * ROW, cw, { label, rootOf });
-    });
+    let y = HEAD;
+    for (const r of pageRows) {
+      for (let c = 0; c < COLS && r.first + c < bars.length; c++) {
+        const i = r.first + c;
+        drawBar(g, layouts[i], i + 1, PAD + c * cw, y, cw, r.height, { rootOf });
+      }
+      y += r.height;
+    }
     g.fillStyle = MUTED;
     g.font = `400 20px ${TEXT}`;
     g.fillText('코드 따기 · 자동으로 딴 초안이니 귀로 확인하며 고쳐 쓰세요', PAD, H - 34, W - 2 * PAD);
-    out.push(canvas);
-  }
-  return out;
+    return canvas;
+  });
 }
 
-return { COND, TEXT, INK, MUTED, ACCENT, chordHsl, drawBar, drawChartPages };
+return { COND, TEXT, INK, MUTED, ACCENT, chordHsl, layoutBar, drawBar, drawChartPages };
 })();
 
 const __m_src_ui_video_js = (() => {
@@ -2383,7 +2517,7 @@ const __m_src_ui_video_js = (() => {
 // takes as long as the song.
 
 const { segmentAt } = __m_src_dsp_bars_js;
-const { drawBar, chordHsl, COND, TEXT, INK, MUTED, ACCENT } = __m_src_ui_image_js;
+const { layoutBar, drawBar, chordHsl, COND, TEXT, INK, MUTED, ACCENT } = __m_src_ui_image_js;
 
 const W = 720;
 const H = 1280;
@@ -2461,15 +2595,17 @@ function drawFrame(g, t, model) {
   g.fillStyle = INK;
   g.fillRect(L, 624, CW * st.remain, 10);
 
-  // Four rows of bars, starting with the row being played.
-  const s = 0.72, row = 118 * s, cw = CW / 4;
-  const startRow = st.bar >= 0 ? Math.floor(st.bar / 4) : 0;
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
-      const i = (startRow + r) * 4 + c;
-      if (i >= bars.length) break;
-      drawBar(g, bars[i], bars[i - 1], i + 1, L + c * cw, 690 + r * (row + 8), cw, { label, rootOf, s, highlight: i === st.bar });
-    }
+  // Rows of bars from the one being played, as many as fit above the progress bar.
+  // Layouts are measured once per video, not every frame.
+  const s = 0.72, cw = CW / 4;
+  const layouts = model.layouts || (model.layouts = bars.map((b, i) => layoutBar(g, b, bars[i - 1], cw, { label, s })));
+  let y = 690;
+  for (let r = st.bar >= 0 ? Math.floor(st.bar / 4) : 0; r * 4 < bars.length; r++) {
+    const idx = [0, 1, 2, 3].map((c) => r * 4 + c).filter((i) => i < bars.length);
+    const rowH = Math.max(...idx.map((i) => layouts[i].height));
+    if (y + rowH > 1136 && y > 690) break;
+    idx.forEach((i, c) => drawBar(g, layouts[i], i + 1, L + c * cw, y, cw, rowH, { rootOf, s, highlight: i === st.bar }));
+    y += rowH + 8;
   }
 
   // Whole-song progress.
@@ -2562,7 +2698,7 @@ const __m_src_ui_app_js = (() => {
 
 const { extractFeatures, decode } = __m_src_dsp_analyze_js;
 const { chordName, keyLabelKo, transposeKey, transposeRoot, parseChord } = __m_src_dsp_names_js;
-const { buildBars, barChords, suggestBeatStep, suggestOffset, segmentAt } = __m_src_dsp_bars_js;
+const { buildBars, barChords, continues, suggestBeatStep, suggestOffset, segmentAt } = __m_src_dsp_bars_js;
 const { QUALITIES } = __m_src_dsp_chords_js;
 const { renderProgression, toWav } = __m_src_demo_synth_js;
 const { LiveChordDetector } = __m_src_live_live_js;
@@ -2672,7 +2808,7 @@ function redecode(fresh) {
   S.key = key;
   S.undo = [];
   if (fresh) {
-    S.beatStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
+    S.beatStep = S.autoStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
     S.offset = suggestOffset(S.features.grid, segments, S.beatStep);
   }
   renderAll();
@@ -2708,7 +2844,7 @@ function renderControls() {
   for (const b of $('vocab').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.vocab));
   const bpm = S.features.bpm;
   $('tempo').innerHTML = [[2, bpm / 2], [1, bpm], [0.5, bpm * 2]]
-    .map(([step, v]) => `<button data-step="${step}" aria-pressed="${S.beatStep === step}">${Math.round(v)}</button>`).join('');
+    .map(([step, v]) => `<button data-step="${step}" aria-pressed="${S.beatStep === step}">${Math.round(v)}${step === S.autoStep ? '<small>자동</small>' : ''}</button>`).join('');
   $('edit').setAttribute('aria-pressed', String(S.editing));
   $('edit').textContent = S.editing ? '고치기 끝' : '코드 고치기';
   $('undo').disabled = !S.undo.length;
@@ -2726,18 +2862,15 @@ function renderChart() {
   S.curBar = -1;
   if (!S.bars.length) { $('chart').innerHTML = '<p class="empty">코드를 찾지 못했습니다. 음악이 들어 있는 파일인지 확인해 주세요.</p>'; return; }
   $('chart').innerHTML = S.bars.map((b, i) => {
-    const n = b.beats.length;
     const items = barChords(b);
     const cells = items.map((it, j) => {
-      const span = (items[j + 1]?.beat ?? n) - it.beat;
       const seg = it.seg;
-      const style = `grid-column:${it.beat + 1} / span ${span};border-bottom-color:${colour(seg)}`;
-      if (S.editing) return `<input style="${style}" value="${esc(label(seg))}" data-t="${b.times[it.beat]}" aria-label="${i + 1}마디 ${it.beat + 1}박 코드" autocomplete="off" spellcheck="false">`;
-      const prevBar = S.bars[i - 1];
-      const cont = j === 0 && seg && prevBar && prevBar.beats[prevBar.beats.length - 1] === seg;
+      const style = `--span:${it.span.toFixed(2)};border-bottom-color:${colour(seg)}`;
+      if (S.editing) return `<input style="${style}" value="${esc(label(seg))}" data-t="${it.time}" aria-label="${i + 1}마디 ${Math.floor(it.beat) + 1}박 코드" autocomplete="off" spellcheck="false">`;
+      const cont = j === 0 && continues(b, S.bars[i - 1]);
       return `<span class="c${cont ? ' cont' : ''}" style="${style}">${esc(label(seg))}</span>`;
     }).join('');
-    return `<div class="bar" data-i="${i}" style="--n:${n}"><span class="no">${i + 1}</span>${cells}</div>`;
+    return `<div class="bar${items.length >= 3 ? ' busy' : ''}" data-i="${i}"><span class="no">${i + 1}</span>${cells}</div>`;
   }).join('');
 }
 
