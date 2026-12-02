@@ -13,11 +13,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'site');
-const APK = process.argv[2] || join(ROOT, 'android/app/build/outputs/apk/release/app-release.apk');
+// A fresh local build wins; otherwise the committed copy (what a Vercel git build uses).
+const APK = process.argv[2] || [join(ROOT, 'android/app/build/outputs/apk/release/app-release.apk'), join(ROOT, 'dist/chord-finder.apk')].find(existsSync);
 
 export const SITE_FILES = ['index.html', 'manifest.webmanifest', 'sw.js', 'icons', 'src'];
 
-const VERCEL = {
+export const VERCEL_HEADERS = {
   headers: [
     { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
     {
@@ -44,8 +45,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const f of SITE_FILES) cpSync(join(ROOT, f), join(OUT, f), { recursive: true });
   rmSync(join(OUT, 'icons/icon.svg'));
   cpSync(join(ROOT, 'dist/chord-finder.html'), join(OUT, 'chord-finder.html'));
-  if (existsSync(APK)) cpSync(APK, join(OUT, 'chord-finder.apk'));
-  else console.warn(`no APK at ${relative(ROOT, APK)}: the site will not offer the Android app`);
-  writeFileSync(join(OUT, 'vercel.json'), JSON.stringify(VERCEL, null, 2) + '\n');
+  if (APK && existsSync(APK)) cpSync(APK, join(OUT, 'chord-finder.apk'));
+  else console.warn('no APK found: the site will not offer the Android app');
+  // Direct uploads need the headers next to the files; a Vercel git build reads the root vercel.json.
+  if (!process.env.VERCEL) writeFileSync(join(OUT, 'vercel.json'), JSON.stringify(VERCEL_HEADERS, null, 2) + '\n');
   for (const f of list(OUT)) console.log(`${relative(OUT, f).padEnd(34)} ${(statSync(f).size / 1024).toFixed(1)} KB`);
 }
