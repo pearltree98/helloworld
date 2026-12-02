@@ -279,13 +279,13 @@ export default async function settings() {
   const about = isNative()
     ? section(
         '앱 정보',
-        h('p.small.muted', '현장노트 1.2 (Android) · 기록은 이 휴대폰 안에만 저장됩니다. 앱을 지우면 기록도 지워지니, 지우기 전에 꼭 백업해 주세요.'),
+        h('p.small.muted', '현장노트 1.3 (Android) · 기록은 이 휴대폰 안에만 저장됩니다. 앱을 지우면 기록도 지워지니, 지우기 전에 꼭 백업해 주세요.'),
         h('p.small.muted', '‘백업 파일 저장’을 누르면 공유 창이 열립니다. Google 드라이브나 카카오톡 ‘나와의 채팅’에 보관하면 새 휴대폰에서 ‘백업 불러오기’로 옮길 수 있습니다.'),
       )
     : section(
         '홈 화면에 추가',
         h('p.small.muted', '아이폰: Safari 공유 버튼 → ‘홈 화면에 추가’. 안드로이드: Chrome 메뉴 → ‘홈 화면에 추가’. 추가하면 앱처럼 열리고 인터넷이 없어도 기록할 수 있습니다.'),
-        h('p.small.muted', '현장노트 1.2 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
+        h('p.small.muted', '현장노트 1.3 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
       );
 
   const node = h('div.page.page-narrow', items, backup, auto, privacy, demo, danger, about);

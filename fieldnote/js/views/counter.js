@@ -234,6 +234,7 @@ export default async function counter() {
   const node = h(
     'div.page.page-narrow',
     h('p.hello-date', { style: { padding: '4px 4px 0' } }, `${now.getMonth() + 1}월 ${now.getDate()}일 ${WD[now.getDay()]}요일`),
+    h('p.verse', '눈물을 흘리며 씨를 뿌리는 자는 기쁨으로 거두리로다', h('cite', '시편 126:5')),
     shiftBox,
     noticeBox,
     h('section.section', countBox, indBox, btnBox),
