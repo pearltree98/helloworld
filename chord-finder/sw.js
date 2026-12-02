@@ -1,7 +1,7 @@
 // Offline support for the hosted site: network first (so updates show up at
 // once), the cached copy when there is no connection. test/site.test.js checks
 // that every file the app loads is listed here.
-const CACHE = 'chord-finder-v2';
+const CACHE = 'chord-finder-v3';
 const CORE = [
   './',
   'index.html',
@@ -18,6 +18,7 @@ const CORE = [
   'src/dsp/fft.js',
   'src/dsp/key.js',
   'src/dsp/names.js',
+  'src/dsp/skeleton.js',
   'src/dsp/spectrum.js',
   'src/live/live.js',
   'src/ui/app.js',

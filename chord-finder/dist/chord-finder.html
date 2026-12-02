@@ -78,7 +78,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .ctl .hint{font-size:13px;color:var(--muted);max-width:22em}
 .ctl>span b{color:var(--ink);font-weight:600}
 .ctl .row{display:flex;align-items:center;gap:6px}
-.seg{display:flex;gap:2px;background:var(--panel);border-radius:10px;padding:3px}
+.seg{display:flex;flex-wrap:wrap;gap:2px;background:var(--panel);border-radius:10px;padding:3px}
 .icon{width:44px;padding:0;justify-content:center;font-size:20px}
 .tp{font-weight:600;min-width:7.5em;text-align:center;white-space:nowrap}
 .actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
@@ -101,6 +101,11 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .bar input.bad{border-color:var(--accent)}
 .note{font-size:14px;color:var(--muted);padding-block:6px 40px}
 .learn{padding-block:12px 8px;border-top:1px solid var(--line)}
+.skel{margin-top:16px;padding:12px 14px;border-left:4px solid var(--ink);background:var(--panel);border-radius:0 10px 10px 0;font-size:15px}
+.skel p{margin:0}
+.skel p+p{margin-top:6px}
+.skel b{font-weight:600}
+.skel span{color:var(--muted)}
 .learn h2{font:700 24px/1.2 "IBM Plex Sans KR",system-ui,sans-serif;margin:8px 0 4px}
 .learn .hint{font-size:14px;color:var(--muted);margin:0 0 14px;max-width:52em}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
@@ -188,13 +193,14 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
       <span class="tp" id="tpLabel">원래 키</span>
       <button class="btn icon" id="tUp" aria-label="반음 올리기">+</button></div></div>
     <div class="ctl"><span>코드 종류</span><div class="seg" id="vocab">
+      <button aria-pressed="false" data-v="skeleton">뼈대 코드</button>
       <button aria-pressed="true" data-v="basic">기본 코드 중심</button>
       <button aria-pressed="false" data-v="full">정확한 코드 중심</button></div>
-      <small class="hint">기본: 메이저·마이너만으로 진행을 빨리 파악. 정확: 7·sus4·maj7 등까지 적어 원곡 소리에 더 가깝습니다. 모르는 코드는 아래 목록에서 구성음과 쉬운 대체 코드를 보세요.</small></div>
+      <small class="hint">뼈대: 경과 코드를 빼고 마디마다 꼭 필요한 코드만(이것만 쳐도 곡이 흘러감). 기본: 메이저·마이너. 정확: 7·sus4·maj7 등까지 적어 원곡 소리에 가장 가깝습니다. 모르는 코드는 아래 목록에서 구성음과 쉬운 대체 코드를 보세요.</small></div>
     <div class="ctl"><span>템포 <b id="bpmNow">–</b> BPM<span id="bpmNote"></span> · 4박이 한 마디</span><div class="row">
       <button class="btn" id="barLonger">마디 길게</button>
       <button class="btn" id="barShorter">마디 짧게</button></div>
-      <small class="hint">한 마디에 코드가 몰려 있으면 ‘마디 짧게’, 한 코드가 두 마디씩 이어지면 ‘마디 길게’. 코드는 그대로이고 나누는 방식만 바뀝니다.</small></div>
+      <small class="hint">한 마디에 코드가 몰려 있으면 ‘마디 짧게’, 한 코드가 두 마디씩 이어지면 ‘마디 길게’. 코드는 그대로이고 나누는 방식만 바뀝니다(뼈대 코드는 바뀐 마디에 맞춰 다시 정합니다).</small></div>
     <div class="ctl"><span>1마디 시작</span><div class="row">
       <button class="btn icon" id="offL" aria-label="한 박 앞으로">‹</button>
       <button class="btn icon" id="offR" aria-label="한 박 뒤로">›</button></div></div>
@@ -213,6 +219,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
     <div class="vinfo"><p id="vstatus" style="margin:0"></p><div class="progress"><i id="vprog"></i></div><button class="btn" id="vcancel" hidden>그만두기</button></div>
   </div>
 
+  <div class="skel" id="skel" hidden></div>
   <div class="chart" id="chart"></div>
 
   <section class="learn" aria-labelledby="learnTitle">
@@ -2626,6 +2633,171 @@ function drawChartPages(bars, { title, subtitle, label, rootOf, makeCanvas = () 
 return { COND, TEXT, INK, MUTED, ACCENT, chordHsl, layoutBar, drawBar, drawChartPages };
 })();
 
+const __m_src_dsp_skeleton_js = (() => {
+// Skeleton chords: the chords a song cannot do without. Play only these and the
+// song still flows; the passing chords between them can be left out.
+//
+// 1. Every chord is reduced to its triad (Am7 → Am, Dsus4 → D, Caug → C); a
+//    diminished chord becomes the dominant it stands in for (Bdim → G: vii° is
+//    a V7 without its root).
+// 2. Each bar keeps the chords that sound for at least 30% of it (so a bar
+//    split "F G" keeps both, and a 3-beat chord survives even in a bar the
+//    person made twice as long); one-beat passing chords (25%) go. If nothing reaches
+//    30%, the longest chord stays, with a bonus for the downbeat and for
+//    chords that belong to the key.
+// 3. A dominant (V) that leads into the tonic (I) at the end of a bar is kept
+//    even when short, so cadences still land.
+// 4. Neighbours that end up the same chord are merged.
+
+const TRIAD = { maj: 'maj', '7': 'maj', maj7: 'maj', aug: 'maj', sus4: 'maj', min: 'min', m7: 'min' };
+const MAJOR_KEY = new Set(['0maj', '2min', '4min', '5maj', '7maj', '9min']);
+const MINOR_KEY = new Set(['0min', '3maj', '5min', '7min', '7maj', '8maj', '10maj']);
+
+const mod12 = (x) => ((x % 12) + 12) % 12;
+
+function inKey(c, key) {
+  if (!key || c.root < 0) return false;
+  const id = `${mod12(c.root - key.tonic)}${c.quality}`;
+  return (key.mode === 'minor' ? MINOR_KEY : MAJOR_KEY).has(id);
+}
+
+/**
+ * The triad a chord reduces to: {root, quality} with quality maj|min, or N.
+ * sus4 has no third, so it takes whichever of major/minor belongs to the key
+ * (Dsus4 in F → Dm, in D → D).
+ */
+function simplify(seg, key) {
+  if (!seg || seg.root < 0) return { root: -1, quality: 'N' };
+  if (seg.quality === 'dim') return { root: mod12(seg.root - 4), quality: 'maj' };
+  if (seg.quality === 'sus4') {
+    const minor = { root: seg.root, quality: 'min' };
+    return inKey(minor, key) && !inKey({ root: seg.root, quality: 'maj' }, key) ? minor : { root: seg.root, quality: 'maj' };
+  }
+  return { root: seg.root, quality: TRIAD[seg.quality] || 'maj' };
+}
+
+const isTonic = (c, key) => key && c.root === key.tonic && c.quality === (key.mode === 'minor' ? 'min' : 'maj');
+const isDominant = (c, key) => key && c.root === mod12(key.tonic + 7) && c.quality === 'maj';
+
+/**
+ * @param {Array} bars  from buildBars() (each with start, end, times, chords)
+ * @param {{tonic:number, mode:string}} key
+ * @returns {Array<{start,end,root,quality}>} skeleton segments
+ */
+function skeletonize(bars, key) {
+  // Per bar: the simplified chords with their share of the bar.
+  const perBar = bars.map((bar) => {
+    const len = bar.end - bar.start || 1;
+    const agg = new Map();
+    for (const p of bar.chords || []) {
+      const c = simplify(p.seg, key);
+      const id = `${c.root}:${c.quality}`;
+      const a = agg.get(id) || agg.set(id, { ...c, share: 0, first: p.from, onBeat1: false }).get(id);
+      a.share += (p.to - p.from) / len;
+      a.first = Math.min(a.first, p.from);
+      if (p.from <= bar.start + 1e-3) a.onBeat1 = true;
+    }
+    // Same root as major and minor in one bar (D and Dm): one chord, the one in the key.
+    const byRoot = new Map();
+    for (const a of agg.values()) {
+      const o = byRoot.get(a.root);
+      if (!o) { byRoot.set(a.root, a); continue; }
+      const win = inKey(a, key) !== inKey(o, key) ? (inKey(a, key) ? a : o) : a.share > o.share ? a : o;
+      byRoot.set(a.root, { ...win, share: a.share + o.share, first: Math.min(a.first, o.first), onBeat1: a.onBeat1 || o.onBeat1 });
+    }
+    return { bar, len, cands: [...byRoot.values()].sort((x, y) => x.first - y.first) };
+  });
+
+  const kept = perBar.map(({ bar, cands }, i) => {
+    const sound = cands.filter((c) => c.root >= 0);
+    if (!sound.length) return [{ root: -1, quality: 'N', first: bar.start }];
+    let keep = sound.filter((c) => c.share >= 0.3);
+    if (!keep.length) {
+      const score = (c) => c.share + (c.onBeat1 ? 0.15 : 0) + (inKey(c, key) ? 0.1 : 0);
+      keep = [sound.reduce((a, b) => (score(b) > score(a) ? b : a))];
+    }
+    // Cadence: a short V at the end of the bar that leads into I.
+    const next = perBar[i + 1]?.cands.filter((c) => c.root >= 0).sort((a, b) => b.share - a.share)[0];
+    const last = sound[sound.length - 1];
+    if (!keep.includes(last) && last.share >= 0.2 && isDominant(last, key) && next && isTonic(next, key)) keep.push(last);
+    return keep.sort((a, b) => a.first - b.first);
+  });
+
+  // Lay the kept chords out: each starts at its first appearance snapped to a
+  // beat (the first one at the bar line) and lasts until the next.
+  const out = [];
+  kept.forEach((chords, i) => {
+    const { bar } = perBar[i];
+    chords.forEach((c, j) => {
+      let start = bar.start;
+      if (j > 0) {
+        const t = c.first;
+        start = bar.times.reduce((best, x) => (Math.abs(x - t) < Math.abs(best - t) ? x : best), bar.times[0]);
+        if (start <= out[out.length - 1].start) start = c.first;
+      }
+      const prev = out[out.length - 1];
+      if (prev && prev.root === c.root && prev.quality === c.quality) return;
+      if (prev) prev.end = start;
+      out.push({ start, end: bar.end, root: c.root, quality: c.quality });
+    });
+    if (out.length) out[out.length - 1].end = bar.end;
+  });
+  return out;
+}
+
+// ---------- reading the skeleton ----------
+
+const NUMERAL = ['I', '♭II', 'II', '♭III', 'III', 'IV', '♯IV', 'V', '♭VI', 'VI', '♭VII', 'VII'];
+const NUMERAL_MINOR = ['I', '♭II', 'II', 'III', '♯III', 'IV', '♯IV', 'V', 'VI', '♯VI', 'VII', '♯VII'];
+
+/** Roman numeral of a chord in a key: G in C → V, Am in C → vi, Bb in F → IV. */
+function roman(root, quality, key) {
+  if (!key || root < 0) return '';
+  const n = (key.mode === 'minor' ? NUMERAL_MINOR : NUMERAL)[mod12(root - key.tonic)];
+  return quality === 'min' || quality === 'm7' || quality === 'dim' ? n.toLowerCase() + (quality === 'dim' ? '°' : '') : n;
+}
+
+/**
+ * The progression a song repeats most: looks at the skeleton chord of each bar
+ * and finds the run of 2–8 bars that covers the most bars when repeated.
+ * @param {Array<Array<{root,quality}>>} barChords  skeleton chords per bar
+ * @returns {{chords: Array<{root,quality}>, bars: number, times: number} | null}
+ */
+function repeatedProgression(barChords) {
+  const keyOf = (cs) => cs.map((c) => `${c.root}:${c.quality}`).join(' ');
+  const seq = barChords.map(keyOf);
+  let best = null;
+  for (const n of [4, 8, 2, 3, 6]) {
+    const counts = new Map();
+    for (let i = 0; i + n <= seq.length; i++) {
+      const gram = seq.slice(i, i + n);
+      if (gram.some((g) => !g || g.includes('-1:'))) continue;
+      const id = gram.join(' | ');
+      const c = counts.get(id) || counts.set(id, { first: i, hits: [] }).get(id);
+      if (!c.hits.length || i >= c.hits[c.hits.length - 1] + n) c.hits.push(i); // non-overlapping
+    }
+    for (const [id, c] of counts) {
+      if (c.hits.length < 2) continue;
+      const cover = c.hits.length * n;
+      const distinct = new Set(id.split(' | ')).size;
+      if (distinct < 2) continue;
+      if (!best || cover > best.cover) best = { id, n, times: c.hits.length, cover, first: c.first };
+    }
+  }
+  if (!best) return null;
+  const chords = [];
+  for (const cs of barChords.slice(best.first, best.first + best.n)) {
+    for (const c of cs) {
+      const last = chords[chords.length - 1];
+      if (!last || last.root !== c.root || last.quality !== c.quality) chords.push({ root: c.root, quality: c.quality });
+    }
+  }
+  return { chords, bars: best.n, times: best.times };
+}
+
+return { simplify, skeletonize, roman, repeatedProgression };
+})();
+
 const __m_src_ui_youtube_js = (() => {
 // YouTube links. The video plays in YouTube's own embedded player (the way
 // YouTube allows other sites to show videos); while it plays, the app listens:
@@ -2994,6 +3166,7 @@ const { QUALITIES } = __m_src_dsp_chords_js;
 const { renderProgression, toWav } = __m_src_demo_synth_js;
 const { LiveChordDetector } = __m_src_live_live_js;
 const { drawChartPages } = __m_src_ui_image_js;
+const { skeletonize, repeatedProgression, roman } = __m_src_dsp_skeleton_js;
 const { parseYouTubeId, createPlayer, canCaptureTab, openSource, PcmRecorder, resample } = __m_src_ui_youtube_js;
 const { renderVideo, pickMime } = __m_src_ui_video_js;
 
@@ -3010,7 +3183,7 @@ const store = {
 
 const S = {
   name: '', features: null, segments: [], key: null,
-  vocab: store.get('cf.vocab') === 'full' ? 'full' : 'basic',
+  vocab: ['full', 'skeleton'].includes(store.get('cf.vocab')) ? store.get('cf.vocab') : 'basic',
   transpose: 0, beatStep: 1, offset: 0, editing: false, undo: [], bars: [], curBar: -1, busy: false,
 };
 const audio = $('audio');
@@ -3115,15 +3288,43 @@ async function load({ name, pcm, blob, note }) {
 }
 
 function redecode(fresh) {
-  const { segments, key } = decode(S.features, { vocab: S.vocab });
+  // The skeleton is built from the basic (major/minor) reading, bar by bar.
+  const skeleton = S.vocab === 'skeleton';
+  const { segments, key } = decode(S.features, { vocab: skeleton ? 'basic' : S.vocab });
+  S.baseSegments = segments.map((s) => ({ ...s }));
   S.segments = segments.map((s) => ({ ...s }));
   S.key = key;
   S.undo = [];
+  S.editing = S.editing && !skeleton;
   if (fresh) {
     S.beatStep = S.autoStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
     S.offset = suggestOffset(S.features.grid, segments, S.beatStep);
   }
+  if (skeleton) {
+    S.fullKinds = new Set(decode(S.features, { vocab: 'full' }).segments.filter((x) => x.root >= 0).map((x) => `${x.root}:${x.quality}`)).size;
+    applySkeleton();
+  }
   renderAll();
+}
+
+/** Recomputes the skeleton for the current bar layout (it is decided bar by bar). */
+function applySkeleton() {
+  const bars = buildBars(S.features.grid, S.baseSegments, { beatStep: S.beatStep, offset: S.offset });
+  S.segments = skeletonize(bars, S.key);
+}
+
+function renderSkeletonSummary() {
+  const box = $('skel');
+  box.hidden = S.vocab !== 'skeleton';
+  if (box.hidden) return;
+  const k = dispKey();
+  const kinds = new Set(S.segments.filter((x) => x.root >= 0).map((x) => `${x.root}:${x.quality}`)).size;
+  const perBar = S.bars.map((b) => barChords(b).map((c) => c.seg).filter((x) => x && x.root >= 0));
+  const p = repeatedProgression(perBar);
+  const rep = p
+    ? `자주 반복되는 진행: <b>${p.chords.map((c) => esc(label(c))).join(' → ')}</b> <span>(${p.chords.map((c) => roman(transposeRoot(c.root, S.transpose), c.quality, k)).join('–')})</span>, ${p.bars}마디 × ${p.times}번.`
+    : '';
+  box.innerHTML = `<p><b>뼈대 코드</b> — 자잘한 경과 코드를 빼고 마디마다 꼭 필요한 코드만 남겼습니다. 이것만 쳐도 곡이 흘러갑니다. 코드 ${S.fullKinds ? `${S.fullKinds}종(정확한 코드 중심) → ` : ''}${kinds}종.</p>${rep ? `<p>${rep}</p>` : ''}`;
 }
 
 // ---------- rendering ----------
@@ -3133,6 +3334,7 @@ function renderAll() {
   renderControls();
   renderStrip();
   renderChart();
+  renderSkeletonSummary();
   renderCards();
   update(media.time(), true);
 }
@@ -3163,6 +3365,8 @@ function renderControls() {
   const i = STEPS.indexOf(S.beatStep);
   $('barLonger').disabled = i <= 0;
   $('barShorter').disabled = i >= STEPS.length - 1;
+  $('edit').disabled = S.vocab === 'skeleton';
+  $('edit').title = S.vocab === 'skeleton' ? '뼈대 코드는 자동으로 정해집니다. 고치려면 기본·정확한 코드 중심에서 하세요.' : '';
   $('edit').setAttribute('aria-pressed', String(S.editing));
   $('edit').textContent = S.editing ? '고치기 끝' : '코드 고치기';
   $('undo').disabled = !S.undo.length;
@@ -3301,13 +3505,20 @@ $('vocab').onclick = (e) => {
 function setBeatStep(step) {
   if (!S.features || step === S.beatStep) return;
   S.beatStep = step;
-  S.offset = suggestOffset(S.features.grid, S.segments, step);
+  S.offset = suggestOffset(S.features.grid, S.vocab === 'skeleton' ? S.baseSegments : S.segments, step);
+  if (S.vocab === 'skeleton') applySkeleton();
   renderAll();
 }
 $('barLonger').onclick = () => setBeatStep(STEPS[STEPS.indexOf(S.beatStep) - 1] ?? S.beatStep);
 $('barShorter').onclick = () => setBeatStep(STEPS[STEPS.indexOf(S.beatStep) + 1] ?? S.beatStep);
-$('offL').onclick = () => { S.offset = (S.offset + 3) % 4; renderAll(); };
-$('offR').onclick = () => { S.offset = (S.offset + 1) % 4; renderAll(); };
+function setOffset(o) {
+  if (!S.features) return;
+  S.offset = o;
+  if (S.vocab === 'skeleton') applySkeleton();
+  renderAll();
+}
+$('offL').onclick = () => setOffset((S.offset + 3) % 4);
+$('offR').onclick = () => setOffset((S.offset + 1) % 4);
 
 // Editing: a corrected chord applies from that beat until the next change.
 $('edit').onclick = () => { S.editing = !S.editing; renderControls(); renderChart(); update(media.time(), true); };
@@ -3354,7 +3565,7 @@ $('chart').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.targe
 
 // ---------- export ----------
 function chartText() {
-  const lines = [S.name, `키 ${keyLabelKo(dispKey())}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)}, ${S.transpose > 0 ? '+' : ''}${S.transpose})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM`, ''];
+  const lines = [S.name + (S.vocab === 'skeleton' ? ' (뼈대 코드)' : ''), `키 ${keyLabelKo(dispKey())}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)}, ${S.transpose > 0 ? '+' : ''}${S.transpose})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM`, ''];
   const cells = S.bars.map((b) => barChords(b).map((it) => label(it.seg)).join(' '));
   const w = Math.max(6, ...cells.map((c) => c.length));
   for (let i = 0; i < cells.length; i += 4) lines.push('| ' + cells.slice(i, i + 4).map((c) => c.padEnd(w)).join(' | ') + ' |');
@@ -3407,7 +3618,7 @@ function exportModel() {
   const tp = S.transpose, k = dispKey();
   const segments = S.segments.map((x) => ({ ...x }));
   return {
-    title: baseName(),
+    title: baseName() + (S.vocab === 'skeleton' ? ' · 뼈대 코드' : ''),
     subtitle: `키 ${keyLabelKo(k)}${tp ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
     segments,
     bars: buildBars(S.features.grid, segments, { beatStep: S.beatStep, offset: S.offset }),
@@ -3528,7 +3739,7 @@ window.addEventListener('hashchange', () => showTab(location.hash === '#live' ? 
 const PCS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 $('pcs').innerHTML = PCS.map((n) => `<div><i></i>${n}</div>`).join('');
 let mic = null;
-let liveVocab = S.vocab;
+let liveVocab = S.vocab === 'full' ? 'full' : 'basic';
 const history_ = [];
 
 function micBlocked() {

@@ -8,6 +8,7 @@ import { QUALITIES } from '../dsp/chords.js';
 import { renderProgression, toWav } from '../demo/synth.js';
 import { LiveChordDetector } from '../live/live.js';
 import { drawChartPages } from './image.js';
+import { skeletonize, repeatedProgression, roman } from '../dsp/skeleton.js';
 import { parseYouTubeId, createPlayer, canCaptureTab, openSource, PcmRecorder, resample } from './youtube.js';
 import { renderVideo, pickMime } from './video.js';
 
@@ -24,7 +25,7 @@ const store = {
 
 const S = {
   name: '', features: null, segments: [], key: null,
-  vocab: store.get('cf.vocab') === 'full' ? 'full' : 'basic',
+  vocab: ['full', 'skeleton'].includes(store.get('cf.vocab')) ? store.get('cf.vocab') : 'basic',
   transpose: 0, beatStep: 1, offset: 0, editing: false, undo: [], bars: [], curBar: -1, busy: false,
 };
 const audio = $('audio');
@@ -129,15 +130,43 @@ async function load({ name, pcm, blob, note }) {
 }
 
 function redecode(fresh) {
-  const { segments, key } = decode(S.features, { vocab: S.vocab });
+  // The skeleton is built from the basic (major/minor) reading, bar by bar.
+  const skeleton = S.vocab === 'skeleton';
+  const { segments, key } = decode(S.features, { vocab: skeleton ? 'basic' : S.vocab });
+  S.baseSegments = segments.map((s) => ({ ...s }));
   S.segments = segments.map((s) => ({ ...s }));
   S.key = key;
   S.undo = [];
+  S.editing = S.editing && !skeleton;
   if (fresh) {
     S.beatStep = S.autoStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
     S.offset = suggestOffset(S.features.grid, segments, S.beatStep);
   }
+  if (skeleton) {
+    S.fullKinds = new Set(decode(S.features, { vocab: 'full' }).segments.filter((x) => x.root >= 0).map((x) => `${x.root}:${x.quality}`)).size;
+    applySkeleton();
+  }
   renderAll();
+}
+
+/** Recomputes the skeleton for the current bar layout (it is decided bar by bar). */
+function applySkeleton() {
+  const bars = buildBars(S.features.grid, S.baseSegments, { beatStep: S.beatStep, offset: S.offset });
+  S.segments = skeletonize(bars, S.key);
+}
+
+function renderSkeletonSummary() {
+  const box = $('skel');
+  box.hidden = S.vocab !== 'skeleton';
+  if (box.hidden) return;
+  const k = dispKey();
+  const kinds = new Set(S.segments.filter((x) => x.root >= 0).map((x) => `${x.root}:${x.quality}`)).size;
+  const perBar = S.bars.map((b) => barChords(b).map((c) => c.seg).filter((x) => x && x.root >= 0));
+  const p = repeatedProgression(perBar);
+  const rep = p
+    ? `자주 반복되는 진행: <b>${p.chords.map((c) => esc(label(c))).join(' → ')}</b> <span>(${p.chords.map((c) => roman(transposeRoot(c.root, S.transpose), c.quality, k)).join('–')})</span>, ${p.bars}마디 × ${p.times}번.`
+    : '';
+  box.innerHTML = `<p><b>뼈대 코드</b> — 자잘한 경과 코드를 빼고 마디마다 꼭 필요한 코드만 남겼습니다. 이것만 쳐도 곡이 흘러갑니다. 코드 ${S.fullKinds ? `${S.fullKinds}종(정확한 코드 중심) → ` : ''}${kinds}종.</p>${rep ? `<p>${rep}</p>` : ''}`;
 }
 
 // ---------- rendering ----------
@@ -147,6 +176,7 @@ function renderAll() {
   renderControls();
   renderStrip();
   renderChart();
+  renderSkeletonSummary();
   renderCards();
   update(media.time(), true);
 }
@@ -177,6 +207,8 @@ function renderControls() {
   const i = STEPS.indexOf(S.beatStep);
   $('barLonger').disabled = i <= 0;
   $('barShorter').disabled = i >= STEPS.length - 1;
+  $('edit').disabled = S.vocab === 'skeleton';
+  $('edit').title = S.vocab === 'skeleton' ? '뼈대 코드는 자동으로 정해집니다. 고치려면 기본·정확한 코드 중심에서 하세요.' : '';
   $('edit').setAttribute('aria-pressed', String(S.editing));
   $('edit').textContent = S.editing ? '고치기 끝' : '코드 고치기';
   $('undo').disabled = !S.undo.length;
@@ -315,13 +347,20 @@ $('vocab').onclick = (e) => {
 function setBeatStep(step) {
   if (!S.features || step === S.beatStep) return;
   S.beatStep = step;
-  S.offset = suggestOffset(S.features.grid, S.segments, step);
+  S.offset = suggestOffset(S.features.grid, S.vocab === 'skeleton' ? S.baseSegments : S.segments, step);
+  if (S.vocab === 'skeleton') applySkeleton();
   renderAll();
 }
 $('barLonger').onclick = () => setBeatStep(STEPS[STEPS.indexOf(S.beatStep) - 1] ?? S.beatStep);
 $('barShorter').onclick = () => setBeatStep(STEPS[STEPS.indexOf(S.beatStep) + 1] ?? S.beatStep);
-$('offL').onclick = () => { S.offset = (S.offset + 3) % 4; renderAll(); };
-$('offR').onclick = () => { S.offset = (S.offset + 1) % 4; renderAll(); };
+function setOffset(o) {
+  if (!S.features) return;
+  S.offset = o;
+  if (S.vocab === 'skeleton') applySkeleton();
+  renderAll();
+}
+$('offL').onclick = () => setOffset((S.offset + 3) % 4);
+$('offR').onclick = () => setOffset((S.offset + 1) % 4);
 
 // Editing: a corrected chord applies from that beat until the next change.
 $('edit').onclick = () => { S.editing = !S.editing; renderControls(); renderChart(); update(media.time(), true); };
@@ -368,7 +407,7 @@ $('chart').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.targe
 
 // ---------- export ----------
 function chartText() {
-  const lines = [S.name, `키 ${keyLabelKo(dispKey())}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)}, ${S.transpose > 0 ? '+' : ''}${S.transpose})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM`, ''];
+  const lines = [S.name + (S.vocab === 'skeleton' ? ' (뼈대 코드)' : ''), `키 ${keyLabelKo(dispKey())}${S.transpose ? ` (원곡 ${keyLabelKo(S.key)}, ${S.transpose > 0 ? '+' : ''}${S.transpose})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM`, ''];
   const cells = S.bars.map((b) => barChords(b).map((it) => label(it.seg)).join(' '));
   const w = Math.max(6, ...cells.map((c) => c.length));
   for (let i = 0; i < cells.length; i += 4) lines.push('| ' + cells.slice(i, i + 4).map((c) => c.padEnd(w)).join(' | ') + ' |');
@@ -421,7 +460,7 @@ function exportModel() {
   const tp = S.transpose, k = dispKey();
   const segments = S.segments.map((x) => ({ ...x }));
   return {
-    title: baseName(),
+    title: baseName() + (S.vocab === 'skeleton' ? ' · 뼈대 코드' : ''),
     subtitle: `키 ${keyLabelKo(k)}${tp ? ` (원곡 ${keyLabelKo(S.key)})` : ''} · ${Math.round(S.features.bpm / S.beatStep)} BPM · ${fmt(S.features.duration)}`,
     segments,
     bars: buildBars(S.features.grid, segments, { beatStep: S.beatStep, offset: S.offset }),
@@ -542,7 +581,7 @@ window.addEventListener('hashchange', () => showTab(location.hash === '#live' ? 
 const PCS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 $('pcs').innerHTML = PCS.map((n) => `<div><i></i>${n}</div>`).join('');
 let mic = null;
-let liveVocab = S.vocab;
+let liveVocab = S.vocab === 'full' ? 'full' : 'basic';
 const history_ = [];
 
 function micBlocked() {
