@@ -2637,9 +2637,11 @@ const __m_src_dsp_skeleton_js = (() => {
 // Skeleton chords: the chords a song cannot do without. Play only these and the
 // song still flows; the passing chords between them can be left out.
 //
-// 1. Every chord is reduced to its triad (Am7 → Am, Dsus4 → D, Caug → C); a
-//    diminished chord becomes the dominant it stands in for (Bdim → G: vii° is
-//    a V7 without its root).
+// 1. Every chord is reduced to its triad (Am7 → Am, Caug → C); sus4, having
+//    no third, takes the major or minor that belongs to the key (Dsus4 in F →
+//    Dm, in D → D); a diminished chord becomes the dominant it stands in for
+//    (Bdim → G: vii° is a V7 without its root). Major and minor on the same
+//    root in one bar become the one in the key.
 // 2. Each bar keeps the chords that sound for at least 30% of it (so a bar
 //    split "F G" keeps both, and a 3-beat chord survives even in a bar the
 //    person made twice as long); one-beat passing chords (25%) go. If nothing reaches
