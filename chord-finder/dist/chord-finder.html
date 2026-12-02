@@ -41,6 +41,16 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .source{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding-block:4px 16px}
 .drop{flex:1 1 260px;border:1.5px dashed var(--line);border-radius:12px;padding:10px 14px;color:var(--muted);font-size:15px;min-height:44px;display:flex;align-items:center}
 .drop.over{border-color:var(--accent);color:var(--ink)}
+.yt{display:flex;gap:8px;flex:1 1 100%}
+.yt input{flex:1 1 auto;min-width:0;font:inherit;font-size:16px;padding:0 12px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.ytbox{display:grid;grid-template-columns:minmax(0,1fr);gap:12px 24px;padding-block:0 18px}
+@media(min-width:760px){.ytbox{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.ytframe{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.ytframe iframe,.ytframe>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ytinfo{display:flex;flex-direction:column;gap:10px;font-size:15px}
+.ytinfo p{margin:0}
+.ytinfo .row{display:flex;flex-wrap:wrap;gap:8px}
+.ytinfo .hint{font-size:13px;color:var(--muted)}
 @media (pointer:coarse){.drop{display:none}}
 .status{font-size:14px;color:var(--muted);width:100%}
 .status b{color:var(--ink);font-weight:600}
@@ -90,6 +100,18 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .bar input{flex:var(--span,1) 1 5.2em;min-width:5.2em;width:5.2em;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .bar input.bad{border-color:var(--accent)}
 .note{font-size:14px;color:var(--muted);padding-block:6px 40px}
+.learn{padding-block:12px 8px;border-top:1px solid var(--line)}
+.learn h2{font:700 24px/1.2 "IBM Plex Sans KR",system-ui,sans-serif;margin:8px 0 4px}
+.learn .hint{font-size:14px;color:var(--muted);margin:0 0 14px;max-width:52em}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.card .nm{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card .nm b{font:700 34px/1 var(--cond);padding-bottom:3px;border-bottom:5px solid transparent}
+.card .nm span{font-size:14px;color:var(--muted)}
+.card .tones{font-size:15px}
+.card .tones b{font-weight:600;letter-spacing:.02em}
+.card .snd{font-size:14px;color:var(--muted)}
+.card .easy{font-size:14px;background:var(--panel);border-radius:8px;padding:6px 8px;margin-top:4px}
 .empty{padding:28px 0;color:var(--muted)}
 #live .stage{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-block:12px 24px;border-top:1px solid var(--ink)}
 @media(min-width:760px){#live .stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}}
@@ -122,7 +144,26 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
     <input id="pick" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac" hidden>
     <div class="drop" id="drop">또는 파일을 여기로 끌어 놓기 · mp3, m4a, wav</div>
     <button class="btn" id="demo">데모 곡</button>
+    <form class="yt" id="ytForm" hidden>
+      <input id="ytUrl" type="url" inputmode="url" placeholder="유튜브 링크 붙여넣기" autocomplete="off" aria-label="유튜브 링크">
+      <button class="btn" type="submit">영상 열기</button>
+    </form>
     <div class="status" id="status"></div>
+  </div>
+
+  <div class="ytbox" id="ytBox" hidden>
+    <div class="ytframe"><div id="ytPlayer"></div></div>
+    <div class="ytinfo">
+      <p id="ytStatus"></p>
+      <div class="progress"><i id="ytProg"></i></div>
+      <div class="row">
+        <button class="btn primary" id="ytListen" disabled>듣고 코드 따기</button>
+        <button class="btn" id="ytDone" hidden>여기까지 분석</button>
+        <button class="btn" id="ytCancel" hidden>그만두기</button>
+      </div>
+      <small class="hint" id="ytHow"></small>
+      <small class="hint">유튜브 소리를 내려받지 않고, 재생되는 소리를 듣기만 합니다. 들은 소리는 저장하지 않습니다.</small>
+    </div>
   </div>
 
   <div class="readout">
@@ -147,8 +188,9 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
       <span class="tp" id="tpLabel">원래 키</span>
       <button class="btn icon" id="tUp" aria-label="반음 올리기">+</button></div></div>
     <div class="ctl"><span>코드 종류</span><div class="seg" id="vocab">
-      <button aria-pressed="true" data-v="basic">기본 (장·단)</button>
-      <button aria-pressed="false" data-v="full">자세히 (7·sus·dim)</button></div></div>
+      <button aria-pressed="true" data-v="basic">기본 코드 중심</button>
+      <button aria-pressed="false" data-v="full">정확한 코드 중심</button></div>
+      <small class="hint">기본: 메이저·마이너만으로 진행을 빨리 파악. 정확: 7·sus4·maj7 등까지 적어 원곡 소리에 더 가깝습니다. 모르는 코드는 아래 목록에서 구성음과 쉬운 대체 코드를 보세요.</small></div>
     <div class="ctl"><span>템포 <b id="bpmNow">–</b> BPM<span id="bpmNote"></span> · 4박이 한 마디</span><div class="row">
       <button class="btn" id="barLonger">마디 길게</button>
       <button class="btn" id="barShorter">마디 짧게</button></div>
@@ -172,6 +214,12 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
   </div>
 
   <div class="chart" id="chart"></div>
+
+  <section class="learn" aria-labelledby="learnTitle">
+    <h2 id="learnTitle">이 곡에 나오는 코드</h2>
+    <p class="hint">처음 나오는 순서입니다. 7·sus4·maj7처럼 낯선 코드는 ‘쉽게’에 적힌 기본 코드로 대신 쳐도 되고, 구성음을 하나씩 더해 가며 익히면 원곡 소리에 가까워집니다.</p>
+    <div class="cards" id="cards"></div>
+  </section>
   <p class="note">자동으로 딴 초안입니다. 보컬·드럼이 큰 곡이나 텐션이 많은 곡은 틀린 곳이 생기니 귀로 확인하며 고쳐 쓰세요. 파일은 이 기기 안에서만 분석되고 어디에도 올라가지 않습니다.<br>브라우저를 쓸 수 없는 폰에는 <b>이미지 저장</b>이나 <b>영상 만들기</b>로 만든 파일을 보내 주세요. 사진첩(갤러리)에서 바로 열리고, 영상은 곡에 맞춰 코드가 바뀝니다.<br><span id="getApk" hidden>안드로이드 앱: <a href="chord-finder.apk" download>코드 따기 APK 받기</a> · 인터넷 없이도 동작 · <a href="chord-finder.html" download>한 파일 오프라인판 받기</a></span></p>
 </div></section>
 
@@ -179,8 +227,8 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
   <div class="source">
     <button class="btn primary" id="micBtn">마이크 켜기</button>
     <div class="seg" id="vocabLive">
-      <button aria-pressed="true" data-v="basic">기본</button>
-      <button aria-pressed="false" data-v="full">자세히</button></div>
+      <button aria-pressed="true" data-v="basic">기본 코드 중심</button>
+      <button aria-pressed="false" data-v="full">정확한 코드 중심</button></div>
     <div class="status" id="micStatus">켜면 주변에서 들리는 음악이나 직접 치는 악기의 코드를 실시간으로 보여 줍니다. 소리가 끊기면 N.C.(코드 없음)로 표시됩니다.</div>
   </div>
   <div class="stage">
@@ -1960,7 +2008,74 @@ function transposeRoot(root, semitones) {
   return root < 0 ? root : mod12(root + semitones);
 }
 
-return { SUFFIX, spelling, keyName, keyLabelKo, chordName, parseChord, transposeKey, transposeRoot };
+// ---------- learning aids: what a chord is made of, and an easier stand-in ----------
+
+// Each chord tone as [letter steps above the root, semitones above the root],
+// so tones are spelled from the root (D major = D F# A, even in a flat key).
+const TONES = {
+  maj: [[0, 0], [2, 4], [4, 7]],
+  min: [[0, 0], [2, 3], [4, 7]],
+  '7': [[0, 0], [2, 4], [4, 7], [6, 10]],
+  maj7: [[0, 0], [2, 4], [4, 7], [6, 11]],
+  m7: [[0, 0], [2, 3], [4, 7], [6, 10]],
+  sus4: [[0, 0], [3, 5], [4, 7]],
+  dim: [[0, 0], [2, 3], [4, 6]],
+  aug: [[0, 0], [2, 4], [4, 8]],
+};
+const LETTERS = 'CDEFGAB';
+const NATURAL = [0, 2, 4, 5, 7, 9, 11];
+const ACC = { '-2': 'bb', '-1': 'b', 0: '', 1: '#', 2: '##' };
+
+/** Korean name, how it sounds, and the triad to play instead (null: none). */
+const QUALITY_INFO = {
+  maj: { ko: '메이저', sound: '밝고 안정된 소리', easy: null },
+  min: { ko: '마이너', sound: '어둡고 차분한 소리', easy: null },
+  '7': { ko: '세븐', sound: '메이저에 단7도를 더해, 다음 코드로 넘어가고 싶은 긴장감이 있는 소리', easy: 'maj' },
+  maj7: { ko: '메이저 세븐', sound: '메이저에 장7도를 더한 부드럽고 몽환적인 소리', easy: 'maj' },
+  m7: { ko: '마이너 세븐', sound: '마이너에 단7도를 더한, 마이너보다 부드럽고 세련된 소리', easy: 'min' },
+  sus4: { ko: '서스 포', sound: '3음 대신 4음을 써서 떠 있는 소리. 보통 곧 메이저로 풀립니다', easy: 'maj' },
+  dim: { ko: '디미니시', sound: '단3도를 두 번 쌓은 불안한 소리. 지나가는 코드로 자주 씁니다', easy: null },
+  aug: { ko: '오그먼트', sound: '장3도를 두 번 쌓은 들뜬 소리. 지나가는 코드로 자주 씁니다', easy: 'maj' },
+};
+
+/**
+ * Note names of a chord, spelled from its root (the root itself as the key
+ * spells it): Am7 → A C E G, D → D F# A, Bbmaj7 → Bb D F A, Caug → C E G#.
+ */
+function chordTones(root, quality, key) {
+  const rootName = spelling(key)[mod12(root)];
+  const letter = LETTERS.indexOf(rootName[0]);
+  return (TONES[quality] || []).map(([steps, semis]) => {
+    const l = (letter + steps) % 7;
+    const diff = mod12(root + semis - NATURAL[l] + 6) - 6;
+    return LETTERS[l] + ACC[diff];
+  });
+}
+
+/**
+ * How to play a richer chord with a basic one, in words:
+ * Am7 → { easy: 'Am', how: 'Am에 G를 더하면 Am7' }, Csus4 → { easy: 'C', how: 'C의 E 대신 F' }.
+ * Returns null for chords that are already basic; dim gets advice without a stand-in.
+ */
+function easyVersion(root, quality, key) {
+  const info = QUALITY_INFO[quality];
+  if (!info || quality === 'maj' || quality === 'min' || root < 0) return null;
+  if (!info.easy) return { easy: null, how: '앞 코드를 이어서 쳐도 흐름이 크게 깨지지 않습니다' };
+  const easy = chordName(root, info.easy, key);
+  const full = chordName(root, quality, key);
+  const mine = chordTones(root, quality, key);
+  const base = chordTones(root, info.easy, key);
+  const added = mine.filter((n) => !base.includes(n));
+  const replaced = base.filter((n) => !mine.includes(n));
+  // Object particle: 'G를' but 'Bb을'/'F#을' (read 플랫/샵).
+  const obj = (notes) => notes.join('·') + (/[#b]$/.test(notes[notes.length - 1]) ? '을' : '를');
+  const how = replaced.length
+    ? `${easy}의 ${replaced.join('·')} 대신 ${obj(added)} 치면 ${full}`
+    : `${easy}에 ${obj(added)} 더하면 ${full}`;
+  return { easy, how };
+}
+
+return { SUFFIX, spelling, keyName, keyLabelKo, chordName, parseChord, transposeKey, transposeRoot, QUALITY_INFO, chordTones, easyVersion };
 })();
 
 const __m_src_dsp_bars_js = (() => {
@@ -2511,6 +2626,179 @@ function drawChartPages(bars, { title, subtitle, label, rootOf, makeCanvas = () 
 return { COND, TEXT, INK, MUTED, ACCENT, chordHsl, layoutBar, drawBar, drawChartPages };
 })();
 
+const __m_src_ui_youtube_js = (() => {
+// YouTube links. The video plays in YouTube's own embedded player (the way
+// YouTube allows other sites to show videos); while it plays, the app listens:
+// this tab's sound on a computer (screen-share with "share tab audio"), the
+// microphone on a phone. Nothing is downloaded and the sound is not saved:
+// it is analysed in memory like a file the person opened.
+
+/** The 11-character video id from any usual YouTube link, or null. */
+function parseYouTubeId(text) {
+  const s = String(text || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  let u;
+  try {
+    u = new URL(/^[a-z]+:\/\//i.test(s) ? s : `https://${s}`);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = u.pathname.split('/')[1];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.pathname === '/watch') id = u.searchParams.get('v');
+    else id = (u.pathname.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/) || [])[1];
+  }
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+let api = null;
+/** Loads YouTube's IFrame Player API once. */
+function loadYouTubeApi() {
+  if (globalThis.YT?.Player) return Promise.resolve(globalThis.YT);
+  if (!api) {
+    api = new Promise((resolve, reject) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { prev?.(); resolve(window.YT); };
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.async = true;
+      tag.onerror = () => { api = null; reject(new Error('유튜브에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.')); };
+      document.head.append(tag);
+      setTimeout(() => reject(new Error('유튜브가 응답하지 않습니다. 잠시 뒤 다시 해 보세요.')), 20000);
+    });
+  }
+  return api;
+}
+
+const PLAYER_ERRORS = {
+  2: '영상 주소가 올바르지 않습니다.',
+  5: '이 브라우저에서 영상을 재생하지 못했습니다.',
+  100: '영상을 찾을 수 없습니다(삭제됐거나 비공개).',
+  101: '이 영상은 다른 사이트에서 재생하지 못하게 설정돼 있습니다. 다른 영상(가사 영상, 커버 영상 등)을 찾아보세요.',
+  150: '이 영상은 다른 사이트에서 재생하지 못하게 설정돼 있습니다. 다른 영상(가사 영상, 커버 영상 등)을 찾아보세요.',
+};
+
+/** Creates the embedded player; resolves once it is ready. onState(code), onError(message). */
+async function createPlayer(el, videoId, { onState, onError }) {
+  const YT = await loadYouTubeApi();
+  return new Promise((resolve) => {
+    const player = new YT.Player(el, {
+      videoId,
+      width: '100%',
+      height: '100%',
+      playerVars: { playsinline: 1, rel: 0 },
+      events: {
+        onReady: () => resolve(player),
+        onStateChange: (e) => onState(e.data),
+        onError: (e) => onError(PLAYER_ERRORS[e.data] || `영상을 재생하지 못했습니다 (오류 ${e.data}).`),
+      },
+    });
+  });
+}
+
+/** Whether this browser can listen to its own tab (desktop Chrome/Edge). */
+function canCaptureTab() {
+  return !!navigator.mediaDevices?.getDisplayMedia && !matchMedia('(pointer: coarse)').matches;
+}
+
+const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+/** Opens the sound source: 'tab' (screen-share this tab with its audio) or 'mic'. */
+async function openSource(kind) {
+  if (kind === 'mic') return navigator.mediaDevices.getUserMedia({ audio: RAW });
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: true, // browsers require it; only the sound is kept
+    audio: RAW,
+    preferCurrentTab: true,
+    selfBrowserSurface: 'include',
+    surfaceSwitching: 'exclude',
+    systemAudio: 'exclude',
+  });
+  stream.getVideoTracks().forEach((t) => t.stop());
+  if (!stream.getAudioTracks().length) {
+    const err = new Error('no-audio');
+    err.name = 'NoAudio';
+    throw err;
+  }
+  return stream;
+}
+
+/**
+ * Collects mono samples from a stream while `recording` is true (the page sets
+ * it from the player's state, so pauses and buffering are skipped and the
+ * collected sound stays in step with the video).
+ */
+class PcmRecorder {
+  constructor(stream) {
+    this.stream = stream;
+    this.ctx = new AudioContext();
+    this.chunks = [];
+    this.length = 0;
+    this.level = 0;
+    this.recording = false;
+    const src = this.ctx.createMediaStreamSource(stream);
+    const proc = this.ctx.createScriptProcessor(4096, 2, 1);
+    const mute = this.ctx.createGain();
+    mute.gain.value = 0; // keep the graph running without playing the sound twice
+    src.connect(proc);
+    proc.connect(mute);
+    mute.connect(this.ctx.destination);
+    proc.onaudioprocess = (e) => {
+      const b = e.inputBuffer;
+      const n = b.length;
+      const out = new Float32Array(n);
+      for (let c = 0; c < b.numberOfChannels; c++) {
+        const d = b.getChannelData(c);
+        for (let i = 0; i < n; i++) out[i] += d[i] / b.numberOfChannels;
+      }
+      let e2 = 0;
+      for (let i = 0; i < n; i++) e2 += out[i] * out[i];
+      this.level = Math.sqrt(e2 / n);
+      if (this.recording) {
+        this.chunks.push(out);
+        this.length += n;
+      }
+    };
+    this.proc = proc;
+  }
+
+  get sampleRate() { return this.ctx.sampleRate; }
+  get seconds() { return this.length / this.ctx.sampleRate; }
+  start() { return this.ctx.resume(); }
+
+  /** Stops listening and returns everything collected. */
+  async finish() {
+    this.recording = false;
+    this.proc.onaudioprocess = null;
+    this.stream.getTracks().forEach((t) => t.stop());
+    const pcm = new Float32Array(this.length);
+    let o = 0;
+    for (const c of this.chunks) { pcm.set(c, o); o += c.length; }
+    this.chunks = [];
+    const sampleRate = this.ctx.sampleRate;
+    await this.ctx.close();
+    return { pcm, sampleRate };
+  }
+}
+
+/** Resamples mono PCM (e.g. 48 kHz from a recorder) to `to` Hz. */
+async function resample(pcm, from, to) {
+  if (from === to) return pcm;
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil((pcm.length * to) / from)), to);
+  const buf = off.createBuffer(1, pcm.length, from);
+  buf.copyToChannel(pcm, 0);
+  const src = off.createBufferSource();
+  src.buffer = buf;
+  src.connect(off.destination);
+  src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+
+return { parseYouTubeId, loadYouTubeApi, createPlayer, canCaptureTab, openSource, PcmRecorder, resample };
+})();
+
 const __m_src_ui_video_js = (() => {
 // Play-along video: the song's own audio with the current chord drawn large,
 // the beat, a countdown to the next chord and the bars scrolling by. It plays
@@ -2700,12 +2988,13 @@ const __m_src_ui_app_js = (() => {
 // editing, export, and the live microphone mode.
 
 const { extractFeatures, decode } = __m_src_dsp_analyze_js;
-const { chordName, keyLabelKo, transposeKey, transposeRoot, parseChord } = __m_src_dsp_names_js;
+const { chordName, keyLabelKo, transposeKey, transposeRoot, parseChord, chordTones, easyVersion, QUALITY_INFO } = __m_src_dsp_names_js;
 const { buildBars, barChords, continues, suggestBeatStep, suggestOffset, segmentAt } = __m_src_dsp_bars_js;
 const { QUALITIES } = __m_src_dsp_chords_js;
 const { renderProgression, toWav } = __m_src_demo_synth_js;
 const { LiveChordDetector } = __m_src_live_live_js;
 const { drawChartPages } = __m_src_ui_image_js;
+const { parseYouTubeId, createPlayer, canCaptureTab, openSource, PcmRecorder, resample } = __m_src_ui_youtube_js;
 const { renderVideo, pickMime } = __m_src_ui_video_js;
 
 {
@@ -2726,6 +3015,19 @@ const S = {
 };
 const audio = $('audio');
 let audioUrl = null;
+
+// What plays the song: the <audio> element for files, or the embedded YouTube
+// player (its clock minus where listening started).
+const yt = { player: null, id: null, offset: 0, rec: null, t0: null, timer: 0, kind: 'mic', warned: false };
+const media = {
+  get youtube() { return S.media === 'youtube'; },
+  time() { return this.youtube ? Math.max(0, (yt.player?.getCurrentTime?.() ?? 0) - yt.offset) : audio.currentTime || 0; },
+  paused() { return this.youtube ? yt.player?.getPlayerState?.() !== 1 : audio.paused; },
+  ready() { return this.youtube ? !!yt.player : !!audio.src; },
+  play() { if (this.youtube) yt.player?.playVideo?.(); else audio.play().catch(() => status('재생하지 못했습니다. 다시 눌러 주세요.')); },
+  pause() { if (this.youtube) yt.player?.pauseVideo?.(); else audio.pause(); },
+  seek(t) { if (this.youtube) yt.player?.seekTo?.(t + yt.offset, true); else audio.currentTime = t; },
+};
 
 // ---------- naming and colour ----------
 const dispKey = () => transposeKey(S.key, S.transpose);
@@ -2782,17 +3084,23 @@ async function load({ name, pcm, blob, note }) {
   if (S.busy) return;
   S.busy = true;
   setPlaying(false);
-  audio.pause();
+  media.pause();
   const t0 = performance.now();
   try {
     status(`<b>${esc(name)}</b> 읽는 중…`, 0);
     if (!pcm) pcm = await toPcm(await blob.arrayBuffer());
     const features = await analyseInWorker(pcm, (p) => status(`<b>${esc(name)}</b> 듣는 중… ${Math.round(p * 100)}%`, p));
     if (audioUrl) URL.revokeObjectURL(audioUrl);
-    audioUrl = URL.createObjectURL(blob);
-    audio.src = audioUrl;
+    audioUrl = null;
+    if (blob) {
+      audioUrl = URL.createObjectURL(blob);
+      audio.src = audioUrl;
+    } else {
+      audio.removeAttribute('src');
+    }
+    S.media = blob ? 'audio' : 'youtube';
     S.name = name;
-    S.blob = blob;
+    S.blob = blob || null;
     S.features = features;
     S.transpose = 0;
     redecode(true);
@@ -2825,7 +3133,8 @@ function renderAll() {
   renderControls();
   renderStrip();
   renderChart();
-  update(audio.currentTime || 0, true);
+  renderCards();
+  update(media.time(), true);
 }
 
 function renderMeta() {
@@ -2883,6 +3192,32 @@ function renderChart() {
   }).join('');
 }
 
+// The chords of this song in order of first appearance, each with its notes,
+// how it sounds and an easier chord to play instead.
+function songChords() {
+  const seen = new Map();
+  for (const s of S.segments) {
+    if (s.root < 0) continue;
+    const id = `${s.root}:${s.quality}`;
+    const c = seen.get(id) || seen.set(id, { seg: s, time: 0 }).get(id);
+    c.time += s.end - s.start;
+  }
+  const k = dispKey();
+  return [...seen.values()].map(({ seg, time }) => {
+    const root = transposeRoot(seg.root, S.transpose);
+    return { seg, time, name: label(seg), tones: chordTones(root, seg.quality, k), info: QUALITY_INFO[seg.quality], easy: easyVersion(root, seg.quality, k) };
+  });
+}
+function renderCards() {
+  $('cards').innerHTML = songChords().map((c) => `
+    <div class="card">
+      <div class="nm"><b style="border-bottom-color:${colour(c.seg)}">${esc(c.name)}</b><span>${esc(c.info?.ko || '')} · ${fmt(c.time)}</span></div>
+      <div class="tones">구성음 <b>${c.tones.map(esc).join(' · ')}</b></div>
+      <div class="snd">${esc(c.info?.sound || '')}</div>
+      ${c.easy ? `<div class="easy">쉽게: ${c.easy.easy ? `<b>${esc(c.easy.easy)}</b> — ` : ''}${esc(c.easy.how)}</div>` : ''}
+    </div>`).join('');
+}
+
 function nextChord(t) {
   return S.segments.find((s) => s.start > t + 1e-3 && s.root >= 0);
 }
@@ -2921,20 +3256,20 @@ function setPlaying(on) {
     : '<svg viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg>';
   $('play').setAttribute('aria-label', on ? '일시 정지' : '재생');
   cancelAnimationFrame(raf);
-  if (on) { const loop = () => { update(audio.currentTime); raf = requestAnimationFrame(loop); }; loop(); }
+  if (on) { const loop = () => { update(media.time()); raf = requestAnimationFrame(loop); }; loop(); }
 }
 audio.addEventListener('play', () => setPlaying(true));
 audio.addEventListener('pause', () => setPlaying(false));
 audio.addEventListener('ended', () => setPlaying(false));
-audio.addEventListener('seeked', () => update(audio.currentTime));
+audio.addEventListener('seeked', () => update(media.time()));
 function seek(t) {
-  audio.currentTime = Math.max(0, t);
+  media.seek(Math.max(0, t));
   update(t);
 }
 function togglePlay() {
-  if (!audio.src) return;
-  if (audio.paused) audio.play().catch(() => status('재생하지 못했습니다. 다시 눌러 주세요.'));
-  else audio.pause();
+  if (!media.ready()) return;
+  if (media.paused()) media.play();
+  else media.pause();
 }
 $('play').onclick = togglePlay;
 $('strip').onclick = (e) => {
@@ -2975,7 +3310,7 @@ $('offL').onclick = () => { S.offset = (S.offset + 3) % 4; renderAll(); };
 $('offR').onclick = () => { S.offset = (S.offset + 1) % 4; renderAll(); };
 
 // Editing: a corrected chord applies from that beat until the next change.
-$('edit').onclick = () => { S.editing = !S.editing; renderControls(); renderChart(); update(audio.currentTime || 0, true); };
+$('edit').onclick = () => { S.editing = !S.editing; renderControls(); renderChart(); update(media.time(), true); };
 $('undo').onclick = () => {
   const prev = S.undo.pop();
   if (prev) { S.segments = JSON.parse(prev); renderAll(); }
@@ -3023,6 +3358,8 @@ function chartText() {
   const cells = S.bars.map((b) => barChords(b).map((it) => label(it.seg)).join(' '));
   const w = Math.max(6, ...cells.map((c) => c.length));
   for (let i = 0; i < cells.length; i += 4) lines.push('| ' + cells.slice(i, i + 4).map((c) => c.padEnd(w)).join(' | ') + ' |');
+  lines.push('', '이 곡에 나오는 코드 (구성음 · 쉽게 치려면)');
+  for (const c of songChords()) lines.push(`${c.name.padEnd(w)}  ${c.tones.join(' ')}${c.easy ? `  · 쉽게: ${c.easy.easy ? c.easy.easy + ' — ' : ''}${c.easy.how}` : ''}`);
   lines.push('', '코드 따기로 자동 분석한 초안');
   return lines.join('\n');
 }
@@ -3097,9 +3434,14 @@ $('saveImg').onclick = async () => {
 
 let videoJob = null;
 $('makeVideo').onclick = async () => {
-  if (!S.features || !S.blob || videoJob) return;
+  if (!S.features || videoJob) return;
+  if (!S.blob) {
+    $('vpanel').hidden = false;
+    $('vstatus').textContent = '유튜브에서 들은 소리는 파일로 남기지 않아서 영상을 만들 수 없습니다. 가지고 있는 음악 파일로 열면 만들 수 있어요. 이미지 저장은 됩니다.';
+    return;
+  }
   if (!pickMime()) { $('vpanel').hidden = false; $('vstatus').textContent = '이 브라우저는 영상 녹화를 지원하지 않습니다. PC나 안드로이드의 Chrome에서 해 보세요.'; return; }
-  audio.pause();
+  media.pause();
   try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
   videoJob = new AbortController();
   // Recording stops if the screen sleeps: keep it on while the video is made.
@@ -3140,8 +3482,15 @@ function flash(btn, text) {
 }
 
 // ---------- sources ----------
+function leaveYouTube() {
+  if (yt.rec) finishYouTube(true);
+  yt.player?.pauseVideo?.();
+  $('ytBox').hidden = true;
+}
 function openFile(file) {
-  if (file) load({ name: file.name, blob: file });
+  if (!file) return;
+  leaveYouTube();
+  load({ name: file.name, blob: file });
 }
 $('pick').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
 const drop = $('drop');
@@ -3155,6 +3504,7 @@ const DEMO = ['G', 'D', 'Em', 'C', 'G', 'D', { chord: 'C', beats: 2 }, { chord: 
 function loadDemo() {
   const { pcm, sr } = renderProgression({ progression: DEMO, repeats: 2, bpm: 96, sr: SR, seed: 5 });
   const blob = new Blob([toWav(pcm, sr)], { type: 'audio/wav' });
+  leaveYouTube();
   load({ name: '데모 곡 (합성음)', pcm, blob, note: '정답: G D Em C | G D C·D G' });
 }
 $('demo').onclick = loadDemo;
@@ -3171,7 +3521,7 @@ function showTab(id) {
   try { if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search); } catch { /* file:// on some browsers */ }
 }
 $('tab-file').onclick = () => showTab('file');
-$('tab-live').onclick = () => { audio.pause(); showTab('live'); };
+$('tab-live').onclick = () => { media.pause(); if (yt.rec) finishYouTube(true); showTab('live'); };
 window.addEventListener('hashchange', () => showTab(location.hash === '#live' ? 'live' : 'file'));
 
 // ---------- live microphone ----------
@@ -3273,6 +3623,109 @@ function colourRaw(seg) {
   return `oklch(var(--cl) calc(var(--cc) * ${MINORISH.has(seg.quality) ? 0.45 : 1}) ${hue})`;
 }
 
+// ---------- YouTube ----------
+// Paste a link → YouTube's player appears → "듣고 코드 따기" asks for this tab's
+// sound (computer) or the microphone (phone) → the video plays from the start
+// and the app collects what it hears while it is actually playing → at the end
+// (or "여기까지 분석") the sound is analysed like a file and the chart follows
+// the video. The sound is never saved.
+const ytSay = (text) => { $('ytStatus').textContent = text; };
+function ytButtons(listening) {
+  $('ytListen').hidden = listening;
+  $('ytDone').hidden = !listening;
+  $('ytCancel').hidden = !listening;
+}
+function onYouTubeState(state) {
+  if (yt.rec) {
+    if (state === 1 && yt.t0 == null) yt.t0 = yt.player.getCurrentTime();
+    yt.rec.recording = state === 1; // playing; paused/buffering are skipped
+    if (state === 0) finishYouTube(false);
+    return;
+  }
+  if (media.youtube) setPlaying(state === 1);
+}
+$('ytForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const id = parseYouTubeId($('ytUrl').value);
+  $('ytBox').hidden = false;
+  if (!id) { ytSay('유튜브 링크를 알아볼 수 없습니다. 영상 주소를 그대로 붙여 넣어 주세요.'); return; }
+  if (yt.rec) finishYouTube(true);
+  ytSay('영상을 불러오는 중…');
+  $('ytListen').disabled = true;
+  $('ytHow').textContent = canCaptureTab()
+    ? '컴퓨터: ‘듣고 코드 따기’를 누르면 화면 공유 창이 뜹니다. 이 탭을 고르고 ‘탭 오디오도 공유’를 켜 주세요. 영상이 처음부터 끝까지 재생되는 동안 소리를 듣습니다(곡 길이만큼 걸림).'
+    : '폰: 마이크로 영상 소리를 듣습니다. 소리를 크게 하고 조용한 곳에서 해 주세요. 곡 길이만큼 걸립니다. (PC 크롬에서는 탭 소리를 직접 들어서 더 정확합니다.)';
+  try {
+    if (yt.player) yt.player.cueVideoById(id);
+    else yt.player = await createPlayer($('ytPlayer'), id, { onState: onYouTubeState, onError: (m) => { ytSay(m); $('ytListen').disabled = true; } });
+    yt.id = id;
+    $('ytListen').disabled = false;
+    ytSay('영상이 준비됐습니다. ‘듣고 코드 따기’를 누르세요.');
+  } catch (err) {
+    ytSay(err.message || '영상을 불러오지 못했습니다.');
+  }
+};
+$('ytListen').onclick = async () => {
+  if (!yt.player || yt.rec) return;
+  yt.kind = canCaptureTab() ? 'tab' : 'mic';
+  let stream;
+  try {
+    stream = await openSource(yt.kind);
+  } catch (err) {
+    ytSay(err.name === 'NoAudio' ? '소리가 공유되지 않았습니다. 다시 눌러서 이 탭을 고르고 ‘탭 오디오도 공유’를 켜 주세요.'
+      : err.name === 'NotAllowedError' ? (yt.kind === 'tab' ? '화면 공유를 취소하셨습니다. 다시 누르면 다시 물어봅니다.' : '마이크 권한이 없습니다. 주소창의 사이트 설정에서 마이크를 허용해 주세요.')
+      : `소리를 들을 수 없습니다 (${err.name || err.message}).`);
+    return;
+  }
+  media.pause();
+  audio.pause();
+  setPlaying(false);
+  yt.rec = new PcmRecorder(stream);
+  await yt.rec.start();
+  yt.t0 = null;
+  yt.warned = false;
+  stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (yt.rec) finishYouTube(false); }); // "공유 중지"
+  ytButtons(true);
+  yt.player.seekTo(0, true);
+  yt.player.playVideo();
+  const started = performance.now();
+  yt.timer = setInterval(() => {
+    const rec = yt.rec;
+    if (!rec) return;
+    const dur = yt.player.getDuration?.() || 0;
+    $('ytProg').style.width = `${dur ? Math.min(100, (rec.seconds / dur) * 100) : 0}%`;
+    if (!rec.recording) {
+      ytSay(rec.seconds > 0 ? `멈춰 있습니다 (${fmt(rec.seconds)}까지 들음). 영상을 다시 재생하면 이어서 듣습니다.` : '영상의 ▶를 눌러 처음부터 재생해 주세요.');
+      return;
+    }
+    let msg = `듣는 중… ${fmt(rec.seconds)} / ${fmt(dur)}. 끝나면 자동으로 코드를 땁니다.`;
+    if (rec.seconds > 4 && rec.level < 0.002 && performance.now() - started > 5000) msg += ' 소리가 거의 들리지 않습니다: 음소거·볼륨을 확인해 주세요.';
+    const drift = Math.abs(yt.player.getCurrentTime() - (yt.t0 + rec.seconds));
+    if (drift > 2.5 && !yt.warned) yt.warned = true;
+    if (yt.warned) msg += ' 재생 위치를 옮기셔서 코드 위치가 영상과 어긋날 수 있습니다.';
+    ytSay(msg);
+  }, 300);
+};
+async function finishYouTube(cancel) {
+  const rec = yt.rec;
+  if (!rec) return;
+  yt.rec = null;
+  clearInterval(yt.timer);
+  yt.player?.pauseVideo?.();
+  ytButtons(false);
+  $('ytProg').style.width = '0';
+  const { pcm, sampleRate } = await rec.finish();
+  if (cancel) { ytSay('그만두었습니다.'); return; }
+  if (pcm.length < sampleRate * 5) { ytSay('들은 소리가 너무 짧습니다. 5초 이상 들어야 코드를 딸 수 있습니다.'); return; }
+  ytSay('다 들었습니다. 코드를 따는 중…');
+  yt.offset = yt.t0 ?? 0;
+  const title = yt.player?.getVideoData?.().title || '유튜브 영상';
+  await load({ name: title, pcm: await resample(pcm, sampleRate, SR), blob: null, note: yt.kind === 'tab' ? '유튜브 · 탭 소리로 들음' : '유튜브 · 마이크로 들음' });
+  ytSay('코드를 땄습니다. 아래 ▶나 영상의 재생 버튼을 누르면 코드표가 영상에 맞춰 움직입니다.');
+}
+$('ytDone').onclick = () => finishYouTube(false);
+$('ytCancel').onclick = () => finishYouTube(true);
+
 // ---------- installable web app ----------
 // On the hosted site (https, not inside another page or the Android app):
 // offline support and, if the site carries one, a link to the Android app.
@@ -3280,6 +3733,9 @@ const hosted = location.protocol === 'https:' && window.top === window && !windo
 if (hosted && 'serviceWorker' in navigator && document.querySelector('link[rel="manifest"]')) {
   navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
 }
+// YouTube needs the internet and a normal page: not the Android app, a file or claude.ai.
+const canYouTube = (location.protocol === 'https:' || location.hostname === 'localhost') && window.top === window && !window.AndroidBridge;
+$('ytForm').hidden = !canYouTube;
 if (hosted) {
   fetch('chord-finder.apk', { method: 'HEAD' }).then((r) => { if (r.ok) $('getApk').hidden = false; }).catch(() => {});
 }
