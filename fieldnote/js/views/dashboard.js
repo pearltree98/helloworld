@@ -48,7 +48,7 @@ export async function eventMap(el, events, { height } = {}) {
         fillColor: getComputedStyle(document.documentElement).getPropertyValue(EVENT_COLORS[eventColorKey(e)].slice(4, -1)).trim(),
         fillOpacity: 0.95,
       })
-        .bindTooltip(`${hhmm(e.at)} ${e.kind === 'apply' ? '신청' : labelOf(state.catalog, 'reason', e.reason)} · ${labelOf(state.catalog, 'industry', e.industry)}`)
+        .bindTooltip(`${hhmm(e.at)} ${e.kind === 'apply' ? '신청' : labelOf(state.catalog, 'reason', e.reason)} · ${labelOf(state.catalog, 'industry', e.industry)}${e.memo ? ` · ${e.memo.slice(0, 40)}` : ''}`.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch]))
         .addTo(map);
     }
     map.fitBounds(pts.map((e) => [e.lat, e.lng]), { padding: [24, 24], maxZoom: 17 });

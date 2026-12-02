@@ -390,7 +390,7 @@ a { color: inherit; text-decoration: none; }
 .pair-table td.r, .pair-table th.r { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ── 지도 ── */
-.map-wrap { position: relative; height: min(62dvh, 520px); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); margin-top: 4px; }
+.map-wrap { position: relative; z-index: 0; isolation: isolate; height: min(62dvh, 520px); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); margin-top: 4px; }
 .map-wrap .map { position: absolute; inset: 0; }
 .map-legend {
   position: absolute; left: 10px; bottom: 10px; z-index: 500; background: var(--surface); border: 1px solid var(--line);
@@ -453,13 +453,13 @@ a { color: inherit; text-decoration: none; }
 .empty { text-align: center; padding: 28px 12px; color: var(--ink-3); font-size: 14px; }
 .empty .btn { margin-top: 14px; }
 .toast {
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); z-index: 1000;
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); z-index: 2100;
   transform: translate(-50%, -12px); opacity: 0; pointer-events: none; transition: all 0.2s;
   width: max-content; background: #22252b; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 14px; font-weight: 600; max-width: calc(100% - 32px);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.bad { background: #b3302a; }
-.sheet-backdrop { position: fixed; inset: 0; z-index: 900; background: rgba(0, 0, 0, 0.42); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 2000; background: rgba(0, 0, 0, 0.42); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 480px; background: var(--surface); border-radius: 20px 20px 0 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); }
 .sheet h3 { font-size: 18px; font-weight: 700; }
 .sheet p { margin-top: 8px; color: var(--ink-2); font-size: 14px; }
@@ -573,3 +573,13 @@ a { color: inherit; text-decoration: none; }
 .shift-edit .tilde { padding-bottom: 12px; color: var(--ink-3); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .sheet .field + .field { margin-top: 16px; }
+
+/* ── 메모·수정 ── */
+.row-memo { font-size: 13px; color: var(--ink-2); margin-top: 3px; white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row-memo::before { content: '메모 · '; color: var(--ink-3); font-weight: 600; }
+.edit-chip { display: inline-flex; align-items: center; gap: 3px; flex: none; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); font-size: 12.5px; font-weight: 600; color: var(--ink-2); background: var(--surface); }
+.last-row .btn + .btn { margin-left: -4px; }
+.memo-foot { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 6px; }
+.memo-count { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; flex: none; }
+.sheet { max-height: 92dvh; overflow-y: auto; }
+.sheet > .hint + .field { margin-top: 14px; }

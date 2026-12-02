@@ -19,7 +19,7 @@ const toCSV = (rows) => '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('
 
 function eventsCSV(events) {
   const c = state.catalog;
-  const head = ['날짜', '시각', '결과', '거절 사유', '업종', '지역', '주소', '위도', '경도'];
+  const head = ['날짜', '시각', '결과', '거절 사유', '업종', '메모', '지역', '주소', '위도', '경도'];
   const rows = [...events]
     .sort((a, b) => (a.at < b.at ? -1 : 1))
     .map((e) => [
@@ -28,6 +28,7 @@ function eventsCSV(events) {
       e.kind === 'apply' ? '신청' : '거절',
       e.kind === 'reject' ? labelOf(c, 'reason', e.reason ?? 'just_no') : '',
       e.industry ? labelOf(c, 'industry', e.industry) : '',
+      e.memo ?? '',
       e.area ?? '',
       e.address ?? '',
       e.lat?.toFixed(6) ?? '',
@@ -77,6 +78,7 @@ function sanitizeImport(json) {
       accuracy: num(e.accuracy),
       area: clean(e.area, 60),
       address: clean(e.address, 120),
+      memo: clean(e.memo, 300) || null,
       ...(e.demo ? { demo: true } : {}),
       ...(e.migrated ? { migrated: true } : {}),
     }));
@@ -98,7 +100,7 @@ export default async function settings() {
     '개인정보를 저장하지 않습니다',
     h('div.notice.info', { style: { marginTop: '12px' } }, icon('shield', 18), h('div.grow', '이 앱은 고객이 아니라 ', h('strong', '내가 언제·어디서 몇 번 거절당했는지'), '만 기록합니다. 고객에 관한 입력란은 아예 없습니다.')),
     h('div.privacy-list', BLOCKED_FIELDS.map((f) => h('span', f))),
-    h('p.small.muted', '저장되는 것: 누른 시각, 결과(거절 사유·신청), 업종, 내 위치. 업종·사유 이름을 새로 만들 때도 전화번호·이름 같은 표현은 막습니다.'),
+    h('p.small.muted', '저장되는 것: 누른 시각, 결과(거절 사유·신청), 업종, 내 위치, 내가 남긴 메모. 메모와 새 업종·사유 이름은 저장하기 전에 전화번호, 주민·외국인등록번호, 이메일, 카드·계좌번호, 집 주소(동·호수), 생년월일, 이름+호칭을 자동으로 검사해 막습니다.'),
   );
 
   const netSwitch = h('input', { type: 'checkbox', checked: state.settings.networkLookup, 'aria-label': '동네 이름 자동 조회' });
@@ -277,13 +279,13 @@ export default async function settings() {
   const about = isNative()
     ? section(
         '앱 정보',
-        h('p.small.muted', '현장노트 1.1 (Android) · 기록은 이 휴대폰 안에만 저장됩니다. 앱을 지우면 기록도 지워지니, 지우기 전에 꼭 백업해 주세요.'),
+        h('p.small.muted', '현장노트 1.2 (Android) · 기록은 이 휴대폰 안에만 저장됩니다. 앱을 지우면 기록도 지워지니, 지우기 전에 꼭 백업해 주세요.'),
         h('p.small.muted', '‘백업 파일 저장’을 누르면 공유 창이 열립니다. Google 드라이브나 카카오톡 ‘나와의 채팅’에 보관하면 새 휴대폰에서 ‘백업 불러오기’로 옮길 수 있습니다.'),
       )
     : section(
         '홈 화면에 추가',
         h('p.small.muted', '아이폰: Safari 공유 버튼 → ‘홈 화면에 추가’. 안드로이드: Chrome 메뉴 → ‘홈 화면에 추가’. 추가하면 앱처럼 열리고 인터넷이 없어도 기록할 수 있습니다.'),
-        h('p.small.muted', '현장노트 1.1 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
+        h('p.small.muted', '현장노트 1.2 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
       );
 
   const node = h('div.page.page-narrow', items, backup, auto, privacy, demo, danger, about);

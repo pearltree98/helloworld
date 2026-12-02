@@ -5,6 +5,7 @@ import { state } from '../state.js';
 import { labelOf, eventLabel } from '../catalog.js';
 import { dayKey, fmtDuration, shiftMinutes } from '../stats.js';
 import { currentShift, clockIn, clockOut, record, undo, getLocationError } from '../actions.js';
+import { openEventEditor } from './editEvent.js';
 
 const hhmm = (iso) => {
   const d = new Date(iso);
@@ -128,6 +129,19 @@ export default async function counter() {
             'div.last-main',
             h('div.last-title', `${hhmm(last.at)} · ${eventLabel(c, last)}`),
             h('div.last-sub', [labelOf(c, 'industry', last.industry), where].join(' · ')),
+            last.memo ? h('div.row-memo', last.memo) : null,
+          ),
+          h(
+            'button.btn.btn-ghost.btn-sm',
+            {
+              type: 'button',
+              onclick: () =>
+                openEventEditor(last, (next) => {
+                  events = next ? events.map((e) => (e.id === last.id ? Object.assign(e, next) : e)) : events.filter((e) => e.id !== last.id);
+                  refresh();
+                }),
+            },
+            '수정',
           ),
           h(
             'button.btn.btn-ghost.btn-sm',

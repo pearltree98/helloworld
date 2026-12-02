@@ -1,10 +1,11 @@
 // 하루 기록: 출퇴근 시각 고치기, 기록 하나씩 고치기·지우기, 그날 지도
-import { h, icon, section, chips, toast, confirmSheet, openSheet, fmtDay, hhmm, empty } from '../ui.js';
-import { allEvents, allShifts, putShift, deleteShift, putEvent, deleteEvent, uid } from '../db.js';
+import { h, icon, section, toast, confirmSheet, fmtDay, hhmm, empty } from '../ui.js';
+import { allEvents, allShifts, putShift, deleteShift, uid } from '../db.js';
 import { state } from '../state.js';
 import { labelOf, eventLabel } from '../catalog.js';
 import { dayKey, fmtDuration, shiftMinutes } from '../stats.js';
 import { eventMap, mapLegend, EVENT_COLORS, eventColorKey } from './dashboard.js';
+import { openEventEditor } from './editEvent.js';
 
 /** 'YYYY-MM-DD' + 'HH:MM' → ISO */
 const at = (date, time) => {
@@ -85,48 +86,7 @@ export default async function day(date) {
     '근무 기록 추가',
   );
 
-  // ── 기록 고치기 ──
-  function editEvent(e) {
-    let kindReason = e.kind === 'apply' ? '__apply' : e.reason ?? 'just_no';
-    let industry = e.industry ?? null;
-    const close = openSheet(
-      `${hhmm(e.at)} 기록`,
-      h('div.field', h('div.field-label', '결과'), chips([...c.reason.filter((r) => !r.hidden || r.key === kindReason), { key: '__apply', label: '신청 성공' }], { value: kindReason, name: '결과', onChange: (k) => (kindReason = k ?? kindReason) })),
-      h('div.field', h('div.field-label', '업종'), chips(c.industry.filter((x) => !x.hidden || x.key === industry), { value: industry, name: '업종', onChange: (k) => (industry = k) })),
-      h('p.hint', e.area ?? (e.lat != null ? `위치 ${e.lat.toFixed(5)}, ${e.lng.toFixed(5)}` : '위치 없음')),
-      h(
-        'div.sheet-actions',
-        h(
-          'button.btn.btn-ghost',
-          {
-            type: 'button',
-            style: { color: 'var(--bad-text)' },
-            onclick: async () => {
-              await deleteEvent(e.id);
-              close();
-              toast('기록을 지웠습니다');
-              rerender();
-            },
-          },
-          '삭제',
-        ),
-        h(
-          'button.btn.btn-primary',
-          {
-            type: 'button',
-            onclick: async () => {
-              const kind = kindReason === '__apply' ? 'apply' : 'reject';
-              await putEvent({ ...e, kind, reason: kind === 'reject' ? kindReason : null, industry });
-              close();
-              toast('고쳤습니다');
-              rerender();
-            },
-          },
-          '저장',
-        ),
-      ),
-    );
-  }
+  const editEvent = (e) => openEventEditor(e, rerender);
 
   const mapEl = h('div.map');
   const node = h(
@@ -143,7 +103,7 @@ export default async function day(date) {
     section('출근 · 퇴근', { action: addShift }, shiftRows.length ? shiftRows : h('p.small.muted', '이날은 출퇴근 기록이 없습니다.')),
     section(
       `기록 ${events.length}건`,
-      { desc: '잘못 누른 기록은 눌러서 고치거나 지울 수 있습니다.' },
+      { desc: '기록을 누르면 결과·업종을 고치고 메모를 남기거나 지울 수 있습니다.' },
       events.length
         ? h(
             'ul.list',
@@ -153,8 +113,13 @@ export default async function day(date) {
                 { onclick: () => editEvent(e), role: 'button', tabindex: '0', onkeydown: (ev) => ev.key === 'Enter' && editEvent(e) },
                 h('span.dot', { style: { background: EVENT_COLORS[eventColorKey(e)] } }),
                 h('div.row-time', hhmm(e.at)),
-                h('div.row-main', h('div.row-title', eventLabel(c, e)), h('div.row-sub', [labelOf(c, 'industry', e.industry), e.area ?? (e.lat != null ? '위치 기록됨' : '위치 없음')].join(' · '))),
-                icon('edit', 16),
+                h(
+                  'div.row-main',
+                  h('div.row-title', eventLabel(c, e)),
+                  h('div.row-sub', [labelOf(c, 'industry', e.industry), e.area ?? (e.lat != null ? '위치 기록됨' : '위치 없음')].join(' · ')),
+                  e.memo ? h('div.row-memo', e.memo) : null,
+                ),
+                h('span.edit-chip', icon('edit', 14), '수정'),
               ),
             ),
           )

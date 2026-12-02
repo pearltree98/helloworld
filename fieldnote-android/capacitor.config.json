@@ -2,7 +2,7 @@
   "appId": "app.fieldnote.cardsales",
   "appName": "현장노트",
   "webDir": "../fieldnote",
-  "appendUserAgent": "Fieldnote/1.1 (Android)",
+  "appendUserAgent": "Fieldnote/1.2 (Android)",
   "server": {
     "androidScheme": "https",
     "hostname": "fieldnote.app"
