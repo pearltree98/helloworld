@@ -78,7 +78,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .ctl .hint{font-size:13px;color:var(--muted);max-width:22em}
 .ctl>span b{color:var(--ink);font-weight:600}
 .ctl .row{display:flex;align-items:center;gap:6px}
-.seg{display:flex;gap:2px;background:var(--panel);border-radius:10px;padding:3px}
+.seg{display:flex;flex-wrap:wrap;gap:2px;background:var(--panel);border-radius:10px;padding:3px}
 .icon{width:44px;padding:0;justify-content:center;font-size:20px}
 .tp{font-weight:600;min-width:7.5em;text-align:center;white-space:nowrap}
 .actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
@@ -101,6 +101,11 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .bar input.bad{border-color:var(--accent)}
 .note{font-size:14px;color:var(--muted);padding-block:6px 40px}
 .learn{padding-block:12px 8px;border-top:1px solid var(--line)}
+.skel{margin-top:16px;padding:12px 14px;border-left:4px solid var(--ink);background:var(--panel);border-radius:0 10px 10px 0;font-size:15px}
+.skel p{margin:0}
+.skel p+p{margin-top:6px}
+.skel b{font-weight:600}
+.skel span{color:var(--muted)}
 .learn h2{font:700 24px/1.2 "IBM Plex Sans KR",system-ui,sans-serif;margin:8px 0 4px}
 .learn .hint{font-size:14px;color:var(--muted);margin:0 0 14px;max-width:52em}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
@@ -188,13 +193,14 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
       <span class="tp" id="tpLabel">원래 키</span>
       <button class="btn icon" id="tUp" aria-label="반음 올리기">+</button></div></div>
     <div class="ctl"><span>코드 종류</span><div class="seg" id="vocab">
+      <button aria-pressed="false" data-v="skeleton">뼈대 코드</button>
       <button aria-pressed="true" data-v="basic">기본 코드 중심</button>
       <button aria-pressed="false" data-v="full">정확한 코드 중심</button></div>
-      <small class="hint">기본: 메이저·마이너만으로 진행을 빨리 파악. 정확: 7·sus4·maj7 등까지 적어 원곡 소리에 더 가깝습니다. 모르는 코드는 아래 목록에서 구성음과 쉬운 대체 코드를 보세요.</small></div>
+      <small class="hint">뼈대: 경과 코드를 빼고 마디마다 꼭 필요한 코드만(이것만 쳐도 곡이 흘러감). 기본: 메이저·마이너. 정확: 7·sus4·maj7 등까지 적어 원곡 소리에 가장 가깝습니다. 모르는 코드는 아래 목록에서 구성음과 쉬운 대체 코드를 보세요.</small></div>
     <div class="ctl"><span>템포 <b id="bpmNow">–</b> BPM<span id="bpmNote"></span> · 4박이 한 마디</span><div class="row">
       <button class="btn" id="barLonger">마디 길게</button>
       <button class="btn" id="barShorter">마디 짧게</button></div>
-      <small class="hint">한 마디에 코드가 몰려 있으면 ‘마디 짧게’, 한 코드가 두 마디씩 이어지면 ‘마디 길게’. 코드는 그대로이고 나누는 방식만 바뀝니다.</small></div>
+      <small class="hint">한 마디에 코드가 몰려 있으면 ‘마디 짧게’, 한 코드가 두 마디씩 이어지면 ‘마디 길게’. 코드는 그대로이고 나누는 방식만 바뀝니다(뼈대 코드는 바뀐 마디에 맞춰 다시 정합니다).</small></div>
     <div class="ctl"><span>1마디 시작</span><div class="row">
       <button class="btn icon" id="offL" aria-label="한 박 앞으로">‹</button>
       <button class="btn icon" id="offR" aria-label="한 박 뒤로">›</button></div></div>
@@ -213,6 +219,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
     <div class="vinfo"><p id="vstatus" style="margin:0"></p><div class="progress"><i id="vprog"></i></div><button class="btn" id="vcancel" hidden>그만두기</button></div>
   </div>
 
+  <div class="skel" id="skel" hidden></div>
   <div class="chart" id="chart"></div>
 
   <section class="learn" aria-labelledby="learnTitle">
