@@ -78,23 +78,55 @@ export function buildBars(cells, segments, { beatStep = 1, offset = 0, beatsPerB
   const mk = (from, to) => {
     const beats = [];
     for (let i = from; i < to; i++) beats.push(segmentAt(segments, beatTimes[i] + 1e-3));
-    return { start: beatTimes[from], end: to < beatTimes.length ? beatTimes[to] : end, beats, times: beatTimes.slice(from, to) };
+    const start = beatTimes[from], stop = to < beatTimes.length ? beatTimes[to] : end;
+    return { start, end: stop, beats, times: beatTimes.slice(from, to), chords: chordsIn(segments, start, stop, to - from) };
   };
   if (o > 0) bars.push(mk(0, Math.min(o, beatTimes.length)));
   for (let i = o; i < beatTimes.length; i += beatsPerBar) bars.push(mk(i, Math.min(i + beatsPerBar, beatTimes.length)));
   // Drop silent bars at the very start and end.
-  const silent = (b) => b.beats.every((s) => !s || s.root < 0);
+  const silent = (b) => b.chords.every((c) => c.seg.root < 0);
   while (bars.length && silent(bars[0])) bars.shift();
   while (bars.length && silent(bars[bars.length - 1])) bars.pop();
   return bars;
 }
 
-/** Chords that start within a bar: [{seg, beat}] (first beat always listed). */
+/**
+ * Every chord sounding in [start, end), as {seg, from, to}. Slivers shorter than
+ * 0.3 beat (a chord change a hair off the bar line) are dropped and the
+ * neighbours stretched, so the bar reads cleanly.
+ */
+function chordsIn(segments, start, end, nBeats) {
+  const minLen = (0.3 * (end - start)) / Math.max(1, nBeats);
+  let parts = segments
+    .filter((s) => s.end > start + 1e-3 && s.start < end - 1e-3)
+    .map((s) => ({ seg: s, from: Math.max(s.start, start), to: Math.min(s.end, end) }));
+  if (parts.length > 1) parts = parts.filter((p) => p.to - p.from >= minLen);
+  // Dropping a sliver can leave the same chord twice in a row: show it once.
+  parts = parts.filter((p, i) => i === 0 || p.seg.root !== parts[i - 1].seg.root || p.seg.quality !== parts[i - 1].seg.quality);
+  if (!parts.length) return [];
+  parts[0].from = start;
+  parts[parts.length - 1].to = end;
+  for (let i = 1; i < parts.length; i++) parts[i - 1].to = parts[i].from;
+  return parts;
+}
+
+/**
+ * The chords of a bar for display: [{seg, beat, span, time}], where beat and
+ * span are in beats (fractional when a chord changes between beats).
+ */
 export function barChords(bar) {
-  const out = [];
-  bar.beats.forEach((s, i) => {
-    const prev = out[out.length - 1];
-    if (!prev || prev.seg !== s) out.push({ seg: s, beat: i });
-  });
-  return out;
+  const n = bar.beats.length || 1;
+  const len = bar.end - bar.start || 1;
+  return (bar.chords || []).map((c) => ({
+    seg: c.seg,
+    beat: ((c.from - bar.start) / len) * n,
+    span: ((c.to - c.from) / len) * n,
+    time: Math.max(c.from, Math.min(c.seg.start, c.to)), // where an edit takes effect
+  }));
+}
+
+/** Whether a bar opens with the chord the previous bar ended on. */
+export function continues(bar, prevBar) {
+  const first = bar.chords?.[0], last = prevBar?.chords?.[prevBar.chords.length - 1];
+  return !!(first && last && first.seg === last.seg);
 }

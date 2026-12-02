@@ -3,7 +3,7 @@
 
 import { extractFeatures, decode } from '../dsp/analyze.js';
 import { chordName, keyLabelKo, transposeKey, transposeRoot, parseChord } from '../dsp/names.js';
-import { buildBars, barChords, suggestBeatStep, suggestOffset, segmentAt } from '../dsp/bars.js';
+import { buildBars, barChords, continues, suggestBeatStep, suggestOffset, segmentAt } from '../dsp/bars.js';
 import { QUALITIES } from '../dsp/chords.js';
 import { renderProgression, toWav } from '../demo/synth.js';
 import { LiveChordDetector } from '../live/live.js';
@@ -113,7 +113,7 @@ function redecode(fresh) {
   S.key = key;
   S.undo = [];
   if (fresh) {
-    S.beatStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
+    S.beatStep = S.autoStep = suggestBeatStep(S.features.bpm, segments, S.features.grid);
     S.offset = suggestOffset(S.features.grid, segments, S.beatStep);
   }
   renderAll();
@@ -149,7 +149,7 @@ function renderControls() {
   for (const b of $('vocab').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.vocab));
   const bpm = S.features.bpm;
   $('tempo').innerHTML = [[2, bpm / 2], [1, bpm], [0.5, bpm * 2]]
-    .map(([step, v]) => `<button data-step="${step}" aria-pressed="${S.beatStep === step}">${Math.round(v)}</button>`).join('');
+    .map(([step, v]) => `<button data-step="${step}" aria-pressed="${S.beatStep === step}">${Math.round(v)}${step === S.autoStep ? '<small>자동</small>' : ''}</button>`).join('');
   $('edit').setAttribute('aria-pressed', String(S.editing));
   $('edit').textContent = S.editing ? '고치기 끝' : '코드 고치기';
   $('undo').disabled = !S.undo.length;
@@ -167,18 +167,15 @@ function renderChart() {
   S.curBar = -1;
   if (!S.bars.length) { $('chart').innerHTML = '<p class="empty">코드를 찾지 못했습니다. 음악이 들어 있는 파일인지 확인해 주세요.</p>'; return; }
   $('chart').innerHTML = S.bars.map((b, i) => {
-    const n = b.beats.length;
     const items = barChords(b);
     const cells = items.map((it, j) => {
-      const span = (items[j + 1]?.beat ?? n) - it.beat;
       const seg = it.seg;
-      const style = `grid-column:${it.beat + 1} / span ${span};border-bottom-color:${colour(seg)}`;
-      if (S.editing) return `<input style="${style}" value="${esc(label(seg))}" data-t="${b.times[it.beat]}" aria-label="${i + 1}마디 ${it.beat + 1}박 코드" autocomplete="off" spellcheck="false">`;
-      const prevBar = S.bars[i - 1];
-      const cont = j === 0 && seg && prevBar && prevBar.beats[prevBar.beats.length - 1] === seg;
+      const style = `--span:${it.span.toFixed(2)};border-bottom-color:${colour(seg)}`;
+      if (S.editing) return `<input style="${style}" value="${esc(label(seg))}" data-t="${it.time}" aria-label="${i + 1}마디 ${Math.floor(it.beat) + 1}박 코드" autocomplete="off" spellcheck="false">`;
+      const cont = j === 0 && continues(b, S.bars[i - 1]);
       return `<span class="c${cont ? ' cont' : ''}" style="${style}">${esc(label(seg))}</span>`;
     }).join('');
-    return `<div class="bar" data-i="${i}" style="--n:${n}"><span class="no">${i + 1}</span>${cells}</div>`;
+    return `<div class="bar${items.length >= 3 ? ' busy' : ''}" data-i="${i}"><span class="no">${i + 1}</span>${cells}</div>`;
   }).join('');
 }
 

@@ -6,7 +6,7 @@
 // takes as long as the song.
 
 import { segmentAt } from '../dsp/bars.js';
-import { drawBar, chordHsl, COND, TEXT, INK, MUTED, ACCENT } from './image.js';
+import { layoutBar, drawBar, chordHsl, COND, TEXT, INK, MUTED, ACCENT } from './image.js';
 
 export const W = 720;
 export const H = 1280;
@@ -84,15 +84,17 @@ export function drawFrame(g, t, model) {
   g.fillStyle = INK;
   g.fillRect(L, 624, CW * st.remain, 10);
 
-  // Four rows of bars, starting with the row being played.
-  const s = 0.72, row = 118 * s, cw = CW / 4;
-  const startRow = st.bar >= 0 ? Math.floor(st.bar / 4) : 0;
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
-      const i = (startRow + r) * 4 + c;
-      if (i >= bars.length) break;
-      drawBar(g, bars[i], bars[i - 1], i + 1, L + c * cw, 690 + r * (row + 8), cw, { label, rootOf, s, highlight: i === st.bar });
-    }
+  // Rows of bars from the one being played, as many as fit above the progress bar.
+  // Layouts are measured once per video, not every frame.
+  const s = 0.72, cw = CW / 4;
+  const layouts = model.layouts || (model.layouts = bars.map((b, i) => layoutBar(g, b, bars[i - 1], cw, { label, s })));
+  let y = 690;
+  for (let r = st.bar >= 0 ? Math.floor(st.bar / 4) : 0; r * 4 < bars.length; r++) {
+    const idx = [0, 1, 2, 3].map((c) => r * 4 + c).filter((i) => i < bars.length);
+    const rowH = Math.max(...idx.map((i) => layouts[i].height));
+    if (y + rowH > 1136 && y > 690) break;
+    idx.forEach((i, c) => drawBar(g, layouts[i], i + 1, L + c * cw, y, cw, rowH, { rootOf, s, highlight: i === st.bar }));
+    y += rowH + 8;
   }
 
   // Whole-song progress.

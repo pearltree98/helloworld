@@ -65,6 +65,8 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .controls{display:flex;flex-wrap:wrap;gap:14px 28px;padding-block:16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);align-items:flex-end}
 .ctl{display:flex;flex-direction:column;gap:6px}
 .ctl>span{font-size:14px;color:var(--muted)}
+.ctl .hint{font-size:13px;color:var(--muted);max-width:22em}
+.seg button small{font-size:13px;font-weight:400;color:var(--muted);margin-left:4px}
 .ctl .row{display:flex;align-items:center;gap:6px}
 .seg{display:flex;gap:2px;background:var(--panel);border-radius:10px;padding:3px}
 .icon{width:44px;padding:0;justify-content:center;font-size:20px}
@@ -76,13 +78,16 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .vinfo .progress{width:100%}
 .chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-block:20px 8px}
 @media(max-width:600px){.chart{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:34px}h1 span{display:block;margin:2px 0 0}.tabs{margin-left:0}.actions{margin-left:0}}
-.bar{position:relative;border-left:2px solid var(--ink);padding:20px 6px 10px;min-height:76px;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));align-items:end;cursor:pointer}
+.bar{position:relative;border-left:2px solid var(--ink);padding:20px 6px 10px;min-height:76px;display:flex;flex-wrap:wrap;align-items:flex-end;align-content:flex-end;gap:4px 8px;cursor:pointer}
 .bar:hover{background:var(--panel)}
 .bar.on{background:color-mix(in oklab,var(--accent) 12%,var(--bg))}
 .bar .no{position:absolute;top:3px;left:6px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-.bar .c{font:700 30px/1 var(--cond);white-space:nowrap;padding-bottom:2px;border-bottom:4px solid transparent}
+/* Each chord takes at least its own width (never overlapping: it wraps instead) and grows with the beats it lasts. */
+.bar .c{flex:var(--span,1) 1 auto;min-width:max-content;font:700 30px/1 var(--cond);white-space:nowrap;padding-bottom:2px;border-bottom:4px solid transparent}
+.bar.busy .c{font-size:23px}
 .bar .c.cont{color:var(--muted);font-weight:600;font-size:22px}
-.bar input{width:100%;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.bar.busy .c.cont{font-size:19px}
+.bar input{flex:var(--span,1) 1 5.2em;min-width:5.2em;width:5.2em;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .bar input.bad{border-color:var(--accent)}
 .note{font-size:14px;color:var(--muted);padding-block:6px 40px}
 .empty{padding:28px 0;color:var(--muted)}
@@ -144,7 +149,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
     <div class="ctl"><span>코드 종류</span><div class="seg" id="vocab">
       <button aria-pressed="true" data-v="basic">기본 (장·단)</button>
       <button aria-pressed="false" data-v="full">자세히 (7·sus·dim)</button></div></div>
-    <div class="ctl"><span>템포 (BPM)</span><div class="seg" id="tempo"></div></div>
+    <div class="ctl"><span>박자 빠르기 (1분에 몇 박, BPM)</span><div class="seg" id="tempo"></div><small class="hint">4박이 한 마디입니다. 마디가 곡과 안 맞으면 바꿔 보세요.</small></div>
     <div class="ctl"><span>1마디 시작</span><div class="row">
       <button class="btn icon" id="offL" aria-label="한 박 앞으로">‹</button>
       <button class="btn icon" id="offR" aria-label="한 박 뒤로">›</button></div></div>
