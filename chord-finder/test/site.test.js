@@ -23,3 +23,10 @@ test('manifest icons exist and the page links the manifest', () => {
   for (const i of m.icons) assert.ok(existsSync(join(ROOT, i.src)), i.src);
   assert.match(readFileSync(join(ROOT, 'index.html'), 'utf8'), /<link rel="manifest" href="manifest.webmanifest">/);
 });
+
+test('vercel.json headers match what direct uploads use', async () => {
+  const cfg = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+  const { VERCEL_HEADERS } = await import('../tools/build-site.mjs');
+  assert.deepEqual(cfg.headers, VERCEL_HEADERS.headers);
+  assert.equal(cfg.outputDirectory, 'site');
+});
