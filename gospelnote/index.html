@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>전도노트 — 전도 기록</title>
+  <meta name="description" content="전도하며 만난 사람들의 반응을 쌓아 갑니다. 거절 이유와 마음의 걸림은 이름 없이 통계로, 후속 연락처는 본인 동의를 받아 따로 기록합니다. 기록은 내 폰에만 저장됩니다.">
+  <meta name="theme-color" content="#f4f5f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="전도노트">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="vendor/pretendard/pretendardvariable-dynamic-subset.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="shell">
+    <nav class="sidebar" aria-label="주 메뉴">
+      <div class="brand"><span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-8"/><path d="M12 13c0-4 3-7 7-7 0 4-3 7-7 7z"/><path d="M12 15c0-3.3-2.5-6-6-6 0 3.3 2.5 6 6 6z"/></svg></span>전도노트</div>
+      <a class="side-link" href="#/" data-nav="home"></a>
+      <a class="side-link" href="#/stats" data-nav="stats"></a>
+      <a class="side-link" href="#/contacts" data-nav="contacts"></a>
+      <a class="side-link" href="#/log" data-nav="log"></a>
+      <a class="side-link" href="#/settings" data-nav="settings"></a>
+      <p class="side-foot"><span class="side-verse">눈물을 흘리며 씨를 뿌리는 자는 기쁨으로 거두리로다 <cite>시편 126:5</cite></span>만남 기록은 이름 없이 쌓입니다.<br>연락처는 본인 동의를 받은 경우에만 저장합니다.</p>
+    </nav>
+    <div class="main">
+      <header class="topbar"><div class="topbar-inner" id="topbar"></div></header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+  </div>
+  <nav class="tabbar" aria-label="하단 메뉴">
+    <div class="tabbar-inner">
+      <a class="tab" href="#/" data-nav="home"></a>
+      <a class="tab" href="#/stats" data-nav="stats"></a>
+      <a class="tab" href="#/contacts" data-nav="contacts"></a>
+      <a class="tab" href="#/log" data-nav="log"></a>
+      <a class="tab" href="#/settings" data-nav="settings"></a>
+    </div>
+  </nav>
+  <noscript>이 앱은 자바스크립트가 필요합니다.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "전도노트",
+  "short_name": "전도노트",
+  "description": "전도하며 만난 사람들의 반응을 쌓아 갑니다. 기록은 이 기기에만 저장됩니다.",
+  "lang": "ko",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f3",
+  "theme_color": "#1d5a45",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "appId": "app.fieldnote.gospel",
+  "appName": "전도노트",
+  "webDir": "../gospelnote",
+  "appendUserAgent": "Gospelnote/1.0 (Android)",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "gospelnote.app"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#f4f5f3"
+  },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "css", "initialViewportFitValueHint": "cover" }
+  }
+}

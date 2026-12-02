@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findPersonalInfo, maskPersonalInfo } from '../fieldnote/js/privacy.js';
+import * as fieldnotePrivacy from '../fieldnote/js/privacy.js';
+import * as gospelnotePrivacy from '../gospelnote/js/privacy.js';
 
 const BLOCKED = [
   ['010-1234-5678로 연락 달라고 함', 'phone'],
@@ -42,26 +43,37 @@ const ALLOWED = [
   '오후 2시~4시 사이가 한가함',
   '가산 A동 3층',
   '신용조회 걱정이 많았음',
+  // 전도노트: 교회 호칭과 신앙 용어
+  '어머니가 권사님이셨다고 함',
+  '하나님은 없다고 생각함',
+  '예수님 이야기는 처음 들음',
+  '주님을 믿었었다고 함',
+  '전도사님께 연결 원함',
+  '장로님 아들이라고 함',
+  '부모님이 불교',
+  '성도님들께 상처받음',
 ];
 
-for (const [text, type] of BLOCKED) {
-  test(`blocks ${type}: ${text}`, () => {
-    const hits = findPersonalInfo(text);
-    assert.ok(hits.length >= 1, 'should be detected');
-    assert.equal(hits[0].type, type);
-    assert.equal(text.slice(hits[0].start, hits[0].end), hits[0].text);
+for (const [name, { findPersonalInfo, maskPersonalInfo }] of [['현장노트', fieldnotePrivacy], ['전도노트', gospelnotePrivacy]]) {
+  for (const [text, type] of BLOCKED) {
+    test(`${name} blocks ${type}: ${text}`, () => {
+      const hits = findPersonalInfo(text);
+      assert.ok(hits.length >= 1, 'should be detected');
+      assert.equal(hits[0].type, type);
+      assert.equal(text.slice(hits[0].start, hits[0].end), hits[0].text);
+    });
+  }
+
+  for (const text of ALLOWED) {
+    test(`${name} allows: ${text}`, () => {
+      assert.deepEqual(findPersonalInfo(text), []);
+    });
+  }
+
+  test(`${name} mask replaces only the detected span`, () => {
+    const masked = maskPersonalInfo('010-1234-5678 연락 요청');
+    assert.ok(!/\d{4}/.test(masked));
+    assert.ok(masked.endsWith(' 연락 요청'));
+    assert.equal(maskPersonalInfo('평범한 메모'), '평범한 메모');
   });
 }
-
-for (const text of ALLOWED) {
-  test(`allows: ${text}`, () => {
-    assert.deepEqual(findPersonalInfo(text), []);
-  });
-}
-
-test('mask replaces only the detected span', () => {
-  const masked = maskPersonalInfo('010-1234-5678 연락 요청');
-  assert.ok(!/\d{4}/.test(masked));
-  assert.ok(masked.endsWith(' 연락 요청'));
-  assert.equal(maskPersonalInfo('평범한 메모'), '평범한 메모');
-});

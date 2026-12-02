@@ -1,6 +1,6 @@
 # Stepback
 
-> 이 저장소에는 별개의 앱 **[현장노트](fieldnote/README.md)**(카드 모집인 거절 카운터, 정적 PWA + Android 앱)도 들어 있습니다.
+> 이 저장소에는 별개의 앱 **[현장노트](fieldnote/README.md)**(카드 모집인 거절 카운터)와 **[전도노트](gospelnote/README.md)**(전도 반응 기록, 동의 기반 후속 연락처)도 들어 있습니다. 둘 다 정적 PWA + Android 앱입니다.
 
 > **Status: prototype. Do not deploy to the public internet.** Identity is a forgeable browser header, visitor ids leak in API responses (any user can be impersonated), there is no rate limit, no reporting and no deletion. See [docs/EVALUATION.md](docs/EVALUATION.md) for the reproduced defects and the decision record. No further code is planned until the seven-day field experiment described there has a result.
 
