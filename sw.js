@@ -1,7 +1,7 @@
 // Offline support for the hosted site: network first (so updates show up at
 // once), the cached copy when there is no connection. test/site.test.js checks
 // that every file the app loads is listed here.
-const CACHE = 'chord-finder-v1';
+const CACHE = 'chord-finder-v2';
 const CORE = [
   './',
   'index.html',
@@ -23,6 +23,7 @@ const CORE = [
   'src/ui/app.js',
   'src/ui/image.js',
   'src/ui/video.js',
+  'src/ui/youtube.js',
   'src/worker.js',
 ];
 

@@ -92,3 +92,22 @@ test('beat step halves double-time tracking only when chords are long', () => {
   const short = Array.from({ length: 16 }, (_, i) => ({ start: i * 1.6, end: (i + 1) * 1.6, root: i % 4, quality: 'maj' }));
   assert.equal(suggestBeatStep(150, short, cells), 1);
 });
+
+test('chord tones and easier stand-ins', async () => {
+  const { chordTones, easyVersion } = await import('../src/dsp/names.js');
+  const C = { tonic: 0, mode: 'major' }, F = { tonic: 5, mode: 'major' };
+  assert.deepEqual(chordTones(9, 'm7', C), ['A', 'C', 'E', 'G']);
+  assert.deepEqual(chordTones(10, 'maj7', F), ['Bb', 'D', 'F', 'A']);
+  assert.deepEqual(easyVersion(9, 'm7', C), { easy: 'Am', how: 'Am에 G를 더하면 Am7' });
+  assert.deepEqual(easyVersion(0, 'sus4', C), { easy: 'C', how: 'C의 E 대신 F를 치면 Csus4' });
+  assert.deepEqual(easyVersion(7, '7', C), { easy: 'G', how: 'G에 F를 더하면 G7' });
+  assert.equal(easyVersion(0, 'maj7', F).how, 'C에 B를 더하면 Cmaj7');
+  assert.equal(easyVersion(0, '7', F).how, 'C에 Bb을 더하면 C7');
+  assert.equal(easyVersion(2, 'sus4', F).how, 'D의 F# 대신 G를 치면 Dsus4');
+  assert.deepEqual(chordTones(2, 'maj', F), ['D', 'F#', 'A']);
+  assert.deepEqual(chordTones(0, 'aug', C), ['C', 'E', 'G#']);
+  assert.deepEqual(chordTones(11, 'dim', C), ['B', 'D', 'F']);
+  assert.deepEqual(chordTones(3, 'm7', { tonic: 6, mode: 'minor' }), ['D#', 'F#', 'A#', 'C#']);
+  assert.equal(easyVersion(0, 'maj', C), null);
+  assert.equal(easyVersion(11, 'dim', C).easy, null);
+});

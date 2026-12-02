@@ -13,7 +13,10 @@ test('single-file build has no external references', () => {
   assert.ok(!/<script[^>]+\bsrc=/i.test(html), 'no <script src>');
   assert.ok(!/<link[^>]+href=/i.test(html), 'no <link href>');
   assert.ok(!/^\s*(import|export)\s/m.test(html), 'no leftover import/export');
-  assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(html.replace(/<!--[\s\S]*?-->/g, '')), 'no http(s) URLs');
+  // The only address in the code is YouTube's player API, loaded only when someone
+  // opens a YouTube link (the link box is hidden in this offline copy).
+  const code = html.replace(/<!--[\s\S]*?-->/g, '').replace("'https://www.youtube.com/iframe_api'", '').replace('`https://${s}`', '');
+  assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(code), 'no other http(s) URLs');
 });
 
 test('bundled engine runs and matches the module version', async () => {

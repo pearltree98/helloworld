@@ -41,6 +41,16 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .source{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding-block:4px 16px}
 .drop{flex:1 1 260px;border:1.5px dashed var(--line);border-radius:12px;padding:10px 14px;color:var(--muted);font-size:15px;min-height:44px;display:flex;align-items:center}
 .drop.over{border-color:var(--accent);color:var(--ink)}
+.yt{display:flex;gap:8px;flex:1 1 100%}
+.yt input{flex:1 1 auto;min-width:0;font:inherit;font-size:16px;padding:0 12px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.ytbox{display:grid;grid-template-columns:minmax(0,1fr);gap:12px 24px;padding-block:0 18px}
+@media(min-width:760px){.ytbox{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.ytframe{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.ytframe iframe,.ytframe>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ytinfo{display:flex;flex-direction:column;gap:10px;font-size:15px}
+.ytinfo p{margin:0}
+.ytinfo .row{display:flex;flex-wrap:wrap;gap:8px}
+.ytinfo .hint{font-size:13px;color:var(--muted)}
 @media (pointer:coarse){.drop{display:none}}
 .status{font-size:14px;color:var(--muted);width:100%}
 .status b{color:var(--ink);font-weight:600}
@@ -90,6 +100,18 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
 .bar input{flex:var(--span,1) 1 5.2em;min-width:5.2em;width:5.2em;font:700 22px/1.1 var(--cond);padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .bar input.bad{border-color:var(--accent)}
 .note{font-size:14px;color:var(--muted);padding-block:6px 40px}
+.learn{padding-block:12px 8px;border-top:1px solid var(--line)}
+.learn h2{font:700 24px/1.2 "IBM Plex Sans KR",system-ui,sans-serif;margin:8px 0 4px}
+.learn .hint{font-size:14px;color:var(--muted);margin:0 0 14px;max-width:52em}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.card .nm{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card .nm b{font:700 34px/1 var(--cond);padding-bottom:3px;border-bottom:5px solid transparent}
+.card .nm span{font-size:14px;color:var(--muted)}
+.card .tones{font-size:15px}
+.card .tones b{font-weight:600;letter-spacing:.02em}
+.card .snd{font-size:14px;color:var(--muted)}
+.card .easy{font-size:14px;background:var(--panel);border-radius:8px;padding:6px 8px;margin-top:4px}
 .empty{padding:28px 0;color:var(--muted)}
 #live .stage{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-block:12px 24px;border-top:1px solid var(--ink)}
 @media(min-width:760px){#live .stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}}
@@ -122,7 +144,26 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
     <input id="pick" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac" hidden>
     <div class="drop" id="drop">또는 파일을 여기로 끌어 놓기 · mp3, m4a, wav</div>
     <button class="btn" id="demo">데모 곡</button>
+    <form class="yt" id="ytForm" hidden>
+      <input id="ytUrl" type="url" inputmode="url" placeholder="유튜브 링크 붙여넣기" autocomplete="off" aria-label="유튜브 링크">
+      <button class="btn" type="submit">영상 열기</button>
+    </form>
     <div class="status" id="status"></div>
+  </div>
+
+  <div class="ytbox" id="ytBox" hidden>
+    <div class="ytframe"><div id="ytPlayer"></div></div>
+    <div class="ytinfo">
+      <p id="ytStatus"></p>
+      <div class="progress"><i id="ytProg"></i></div>
+      <div class="row">
+        <button class="btn primary" id="ytListen" disabled>듣고 코드 따기</button>
+        <button class="btn" id="ytDone" hidden>여기까지 분석</button>
+        <button class="btn" id="ytCancel" hidden>그만두기</button>
+      </div>
+      <small class="hint" id="ytHow"></small>
+      <small class="hint">유튜브 소리를 내려받지 않고, 재생되는 소리를 듣기만 합니다. 들은 소리는 저장하지 않습니다.</small>
+    </div>
   </div>
 
   <div class="readout">
@@ -147,8 +188,9 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
       <span class="tp" id="tpLabel">원래 키</span>
       <button class="btn icon" id="tUp" aria-label="반음 올리기">+</button></div></div>
     <div class="ctl"><span>코드 종류</span><div class="seg" id="vocab">
-      <button aria-pressed="true" data-v="basic">기본 (장·단)</button>
-      <button aria-pressed="false" data-v="full">자세히 (7·sus·dim)</button></div></div>
+      <button aria-pressed="true" data-v="basic">기본 코드 중심</button>
+      <button aria-pressed="false" data-v="full">정확한 코드 중심</button></div>
+      <small class="hint">기본: 메이저·마이너만으로 진행을 빨리 파악. 정확: 7·sus4·maj7 등까지 적어 원곡 소리에 더 가깝습니다. 모르는 코드는 아래 목록에서 구성음과 쉬운 대체 코드를 보세요.</small></div>
     <div class="ctl"><span>템포 <b id="bpmNow">–</b> BPM<span id="bpmNote"></span> · 4박이 한 마디</span><div class="row">
       <button class="btn" id="barLonger">마디 길게</button>
       <button class="btn" id="barShorter">마디 짧게</button></div>
@@ -172,6 +214,12 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
   </div>
 
   <div class="chart" id="chart"></div>
+
+  <section class="learn" aria-labelledby="learnTitle">
+    <h2 id="learnTitle">이 곡에 나오는 코드</h2>
+    <p class="hint">처음 나오는 순서입니다. 7·sus4·maj7처럼 낯선 코드는 ‘쉽게’에 적힌 기본 코드로 대신 쳐도 되고, 구성음을 하나씩 더해 가며 익히면 원곡 소리에 가까워집니다.</p>
+    <div class="cards" id="cards"></div>
+  </section>
   <p class="note">자동으로 딴 초안입니다. 보컬·드럼이 큰 곡이나 텐션이 많은 곡은 틀린 곳이 생기니 귀로 확인하며 고쳐 쓰세요. 파일은 이 기기 안에서만 분석되고 어디에도 올라가지 않습니다.<br>브라우저를 쓸 수 없는 폰에는 <b>이미지 저장</b>이나 <b>영상 만들기</b>로 만든 파일을 보내 주세요. 사진첩(갤러리)에서 바로 열리고, 영상은 곡에 맞춰 코드가 바뀝니다.<br><span id="getApk" hidden>안드로이드 앱: <a href="chord-finder.apk" download>코드 따기 APK 받기</a> · 인터넷 없이도 동작 · <a href="chord-finder.html" download>한 파일 오프라인판 받기</a></span></p>
 </div></section>
 
@@ -179,8 +227,8 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
   <div class="source">
     <button class="btn primary" id="micBtn">마이크 켜기</button>
     <div class="seg" id="vocabLive">
-      <button aria-pressed="true" data-v="basic">기본</button>
-      <button aria-pressed="false" data-v="full">자세히</button></div>
+      <button aria-pressed="true" data-v="basic">기본 코드 중심</button>
+      <button aria-pressed="false" data-v="full">정확한 코드 중심</button></div>
     <div class="status" id="micStatus">켜면 주변에서 들리는 음악이나 직접 치는 악기의 코드를 실시간으로 보여 줍니다. 소리가 끊기면 N.C.(코드 없음)로 표시됩니다.</div>
   </div>
   <div class="stage">
