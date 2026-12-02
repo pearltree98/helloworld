@@ -12,6 +12,7 @@ import { renderVideo, pickMime } from './video.js';
 
 {
 const SR = 22050;
+const STEPS = [2, 1, 0.5]; // beats per counted beat, from longest bars to shortest
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -147,9 +148,14 @@ function renderControls() {
   const tp = S.transpose;
   $('tpLabel').textContent = tp ? `${tp > 0 ? '+' : ''}${tp} · ${keyLabelKo(dispKey())}` : '원래 키';
   for (const b of $('vocab').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.vocab));
+  // The song has one tempo; the tracker may have counted half or double beats.
+  // The person corrects that by bar length, and the tempo shown follows.
   const bpm = S.features.bpm;
-  $('tempo').innerHTML = [[2, bpm / 2], [1, bpm], [0.5, bpm * 2]]
-    .map(([step, v]) => `<button data-step="${step}" aria-pressed="${S.beatStep === step}">${Math.round(v)}${step === S.autoStep ? '<small>자동</small>' : ''}</button>`).join('');
+  $('bpmNow').textContent = Math.round(bpm / S.beatStep);
+  $('bpmNote').textContent = S.beatStep === S.autoStep ? ' (자동 측정)' : ` (자동 측정 ${Math.round(bpm / S.autoStep)}에서 고침)`;
+  const i = STEPS.indexOf(S.beatStep);
+  $('barLonger').disabled = i <= 0;
+  $('barShorter').disabled = i >= STEPS.length - 1;
   $('edit').setAttribute('aria-pressed', String(S.editing));
   $('edit').textContent = S.editing ? '고치기 끝' : '코드 고치기';
   $('undo').disabled = !S.undo.length;
@@ -257,13 +263,16 @@ $('vocab').onclick = (e) => {
   store.set('cf.vocab', v);
   if (S.features) redecode(false);
 };
-$('tempo').onclick = (e) => {
-  const step = Number(e.target.closest('button')?.dataset.step);
-  if (!step || step === S.beatStep) return;
+// Longer bars count every other tracked beat (tempo halves); shorter bars split
+// each tracked beat in two (tempo doubles).
+function setBeatStep(step) {
+  if (!S.features || step === S.beatStep) return;
   S.beatStep = step;
   S.offset = suggestOffset(S.features.grid, S.segments, step);
   renderAll();
-};
+}
+$('barLonger').onclick = () => setBeatStep(STEPS[STEPS.indexOf(S.beatStep) - 1] ?? S.beatStep);
+$('barShorter').onclick = () => setBeatStep(STEPS[STEPS.indexOf(S.beatStep) + 1] ?? S.beatStep);
 $('offL').onclick = () => { S.offset = (S.offset + 3) % 4; renderAll(); };
 $('offR').onclick = () => { S.offset = (S.offset + 1) % 4; renderAll(); };
 
