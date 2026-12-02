@@ -3,9 +3,9 @@ import { isNative, nativePosition } from './native.js';
 
 export const SAME_PLACE_METERS = 150;
 
-export async function getPosition({ timeout = 12000 } = {}) {
+export async function getPosition({ timeout = 12000, maximumAge = 30000 } = {}) {
   if (isNative()) {
-    const pos = await nativePosition({ timeout });
+    const pos = await nativePosition({ timeout, maximumAge });
     if (pos) return pos;
   }
   return new Promise((resolve, reject) => {
@@ -24,7 +24,7 @@ export async function getPosition({ timeout = 12000 } = {}) {
               : '위치를 찾지 못했습니다.';
         reject(new Error(msg));
       },
-      { enableHighAccuracy: true, timeout, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout, maximumAge },
     );
   });
 }
@@ -66,7 +66,8 @@ export async function reverseGeocode({ lat, lng }) {
     const road = a.road ? `${a.road}${a.house_number ? ` ${a.house_number}` : ''}` : '';
     const parts = [area, district, road || dong].filter(Boolean);
     const short = parts.join(' ');
-    return { address: short || j.display_name || null, building: a.building || a.office || a.amenity || a.shop || null };
+    const areaShort = [district, dong].filter(Boolean).join(' ') || short || null;
+    return { address: short || j.display_name || null, area: areaShort };
   } catch {
     return null;
   }

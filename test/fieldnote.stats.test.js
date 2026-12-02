@@ -1,146 +1,124 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  wilson, summary, stageFunnel, objectionScores, techniqueScores, dimensionScores,
-  strengthsWeaknesses, splitByPeriod, buildReport, weakestStage, bestTechniqueFor, objectionTechniqueMatrix, MIN_SAMPLE,
+  dayKey, periodRange, inPeriod, shiftMinutes, fmtDuration, openShift, staleShiftClose, summarize, migrateVisit,
 } from '../fieldnote/js/stats.js';
-import { mergeCatalog, timeslotOf } from '../fieldnote/js/catalog.js';
+import { mergeCatalog, eventLabel, labelOf } from '../fieldnote/js/catalog.js';
+import { generateDemo } from '../fieldnote/js/demo.js';
 
 const catalog = mergeCatalog();
 let seq = 0;
-const visit = (o = {}) => ({
-  id: `v${++seq}`,
-  createdAt: '2026-11-18T10:30:00',
-  industry: 'office',
-  stage: 'explain',
-  outcome: 'rejected',
-  objections: [],
-  ...o,
-});
-const times = (n, o) => Array.from({ length: n }, () => visit(o));
+const ev = (at, o = {}) => ({ id: `e${++seq}`, at, kind: 'reject', reason: 'just_no', industry: null, ...o });
 
-test('wilson interval narrows with more samples and stays in [0,1]', () => {
-  const small = wilson(2, 2);
-  const big = wilson(200, 200);
-  assert.equal(small.p, 1);
-  assert.ok(small.lo < 0.5, 'two out of two is not proof');
-  assert.ok(big.lo > 0.95);
-  assert.deepEqual(wilson(0, 0), { p: 0, lo: 0, hi: 1 });
-  const w = wilson(3, 10);
-  assert.ok(w.lo >= 0 && w.lo < 0.3 && w.hi > 0.3 && w.hi <= 1);
+test('catalog has the requested industries and reasons', () => {
+  assert.deepEqual(catalog.industry.map((x) => x.label), ['철물점', '식당', '부동산', '세탁', '주점', '카페', '약국']);
+  assert.deepEqual(catalog.reason.map((x) => x.label), ['카드 있음', '그냥 거절']);
+  assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { reason: 'has_card' })), '카드 있음');
+  assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { kind: 'apply', reason: null })), '신청 성공');
+  assert.equal(labelOf(catalog, 'industry', null), '업종 미선택');
 });
 
-test('summary counts applications and revisits', () => {
-  const s = summary([visit({ outcome: 'applied' }), visit({ outcome: 'revisit' }), visit(), visit()]);
-  assert.equal(s.n, 4);
-  assert.equal(s.applied, 1);
-  assert.equal(s.rate, 0.25);
-  assert.equal(s.positiveRate, 0.5);
-  assert.equal(summary([]).rate, null);
+test('custom catalog: hide and add', () => {
+  const c = mergeCatalog({ industry: { hidden: ['bar'], added: [{ key: 'c_1', label: '미용실' }] } });
+  assert.equal(c.industry.find((x) => x.key === 'bar').hidden, true);
+  assert.equal(c.industry.at(-1).label, '미용실');
 });
 
-test('stage funnel: pass rate is share of visits that reached the next stage', () => {
-  const visits = [
-    visit({ stage: 'approach' }),
-    visit({ stage: 'interest' }),
-    visit({ stage: 'explain' }),
-    visit({ stage: 'close', outcome: 'applied' }),
-    visit({ stage: 'close' }),
+test('period ranges: today, week starts Monday, month', () => {
+  const now = new Date('2026-12-02T15:00:00'); // Wednesday
+  assert.equal(dayKey(periodRange('today', now).start), '2026-12-02');
+  assert.equal(dayKey(periodRange('week', now).start), '2026-11-30');
+  assert.equal(dayKey(periodRange('month', now).start), '2026-12-01');
+  assert.equal(periodRange('all', now).start, null);
+  const items = [ev('2026-12-02T09:00:00'), ev('2026-11-30T09:00:00'), ev('2026-11-29T09:00:00')];
+  assert.equal(inPeriod(items, 'today', now).length, 1);
+  assert.equal(inPeriod(items, 'week', now).length, 2);
+  assert.equal(inPeriod(items, 'month', now).length, 1);
+});
+
+test('shift minutes and duration text', () => {
+  const s = { start: '2026-12-02T09:12:00', end: '2026-12-02T18:40:00' };
+  assert.equal(shiftMinutes(s), 568);
+  assert.equal(fmtDuration(568), '9시간 28분');
+  assert.equal(fmtDuration(45), '45분');
+  assert.equal(fmtDuration(120), '2시간');
+  const open = { start: '2026-12-02T09:00:00', end: null };
+  assert.equal(shiftMinutes(open, new Date('2026-12-02T10:30:00')), 90);
+  assert.equal(openShift([s, open]), open);
+});
+
+test('a shift left open past midnight closes at that day\'s last record', () => {
+  const shifts = [{ id: 's1', start: '2026-12-01T09:00:00', end: null }];
+  const events = [ev('2026-12-01T10:00:00'), ev('2026-12-01T17:45:00'), ev('2026-12-02T09:30:00')];
+  const closed = staleShiftClose(shifts, events, new Date('2026-12-02T08:00:00'));
+  assert.equal(new Date(closed.end).getTime(), new Date('2026-12-01T17:45:00').getTime());
+  assert.equal(closed.autoClosed, true);
+  // same day: nothing to close
+  assert.equal(staleShiftClose(shifts, events, new Date('2026-12-01T20:00:00')), null);
+  // no records: close at start
+  const empty = staleShiftClose(shifts, [], new Date('2026-12-03T08:00:00'));
+  assert.equal(new Date(empty.end).getTime(), new Date('2026-12-01T09:00:00').getTime());
+});
+
+test('summarize counts rejections, reasons, industries, hours and days', () => {
+  const now = new Date('2026-12-02T18:00:00');
+  const events = [
+    ev('2026-12-02T10:05:00', { reason: 'has_card', industry: 'restaurant' }),
+    ev('2026-12-02T10:20:00', { reason: 'has_card', industry: 'restaurant' }),
+    ev('2026-12-02T11:00:00', { reason: 'just_no', industry: 'cafe' }),
+    ev('2026-12-02T14:10:00', { kind: 'apply', reason: null, industry: 'cafe' }),
+    ev('2026-12-02T15:00:00', { reason: 'just_no' }),
+    ev('2026-12-01T15:00:00', { reason: 'just_no' }),
   ];
-  const f = stageFunnel(visits);
-  assert.deepEqual(f.map((s) => s.n), [5, 4, 3, 2, 2]);
-  assert.deepEqual(f.map((s) => s.k), [4, 3, 2, 2, 1]);
-  assert.equal(f[4].rate, 0.5, 'closing pass = applied');
-  assert.equal(weakestStage(f, 1).key, 'close');
+  const shifts = [
+    { id: 'a', start: '2026-12-02T10:00:00', end: '2026-12-02T16:00:00' },
+    { id: 'b', start: '2026-12-01T13:00:00', end: '2026-12-01T17:00:00' },
+  ];
+  const s = summarize(events, shifts, { period: 'today', now, catalog });
+  assert.equal(s.reject, 4);
+  assert.equal(s.apply, 1);
+  assert.equal(s.total, 5);
+  assert.equal(s.applyRate, 0.2);
+  assert.equal(s.workMin, 360);
+  assert.equal(s.workDays, 1);
+  assert.ok(Math.abs(s.perHour - 5 / 6) < 1e-9);
+  assert.deepEqual(s.reasons.map((r) => [r.key, r.n]), [['has_card', 2], ['just_no', 2]]);
+  const rest = s.industries.find((x) => x.key === 'restaurant');
+  assert.deepEqual([rest.total, rest.reject, rest.apply, rest.hasCardShare], [2, 2, 0, 1]);
+  assert.equal(s.industries.at(-1).key, null, 'unselected industry listed last');
+  assert.equal(s.hours.find((x) => x.h === 10).n, 2);
+  assert.equal(s.hours[0].h, 9);
+  assert.equal(s.days.length, 1);
+
+  const all = summarize(events, shifts, { period: 'all', now, catalog });
+  assert.equal(all.days.length, 2);
+  assert.equal(all.days[0].date, '2026-12-02', 'newest day first');
+  assert.equal(all.days[1].workMin, 240);
+  assert.equal(all.workDays, 2);
 });
 
-test('objection and technique scores tally overcome flags', () => {
-  const visits = [
-    visit({ objections: [{ type: 'annual_fee', technique: 'fee_offset', overcome: true }] }),
-    visit({ objections: [{ type: 'annual_fee', technique: 'empathy', overcome: false }, { type: 'no_time', technique: 'short', overcome: true }] }),
-  ];
-  const o = Object.fromEntries(objectionScores(visits).map((x) => [x.key, x]));
-  assert.equal(o.annual_fee.n, 2);
-  assert.equal(o.annual_fee.k, 1);
-  assert.equal(o.no_time.rate, 1);
-  const t = Object.fromEntries(techniqueScores(visits).map((x) => [x.key, x]));
-  assert.equal(t.fee_offset.rate, 1);
-  assert.equal(t.empathy.rate, 0);
+test('per-hour rate is withheld for very short shifts', () => {
+  const now = new Date('2026-12-02T10:10:00');
+  const s = summarize([ev('2026-12-02T10:05:00')], [{ id: 'x', start: '2026-12-02T10:00:00', end: null }], { period: 'today', now, catalog });
+  assert.equal(s.perHour, null);
 });
 
-test('dimension scores derive time slot from the visit time', () => {
-  assert.equal(timeslotOf('2026-11-18T08:10:00'), 'early');
-  assert.equal(timeslotOf('2026-11-18T12:40:00'), 'lunch');
-  const visits = [
-    visit({ createdAt: '2026-11-18T12:40:00', outcome: 'applied' }),
-    visit({ createdAt: '2026-11-18T13:10:00' }),
-    visit({ createdAt: '2026-11-18T15:00:00' }),
-  ];
-  const s = Object.fromEntries(dimensionScores(visits, 'timeslot').map((x) => [x.key, x]));
-  assert.equal(s.lunch.n, 2);
-  assert.equal(s.lunch.k, 1);
-  assert.equal(s.afternoon.rate, 0);
+test('1.0 visits migrate to rejections and applications', () => {
+  const a = migrateVisit({ id: 'v1', createdAt: '2026-11-25T10:00:00.000Z', outcome: 'rejected', industry: 'restaurant', objections: [{ type: 'many_cards' }], lat: 37.5, lng: 127 });
+  assert.deepEqual([a.kind, a.reason, a.industry, a.lat], ['reject', 'has_card', 'restaurant', 37.5]);
+  const b = migrateVisit({ id: 'v2', createdAt: '2026-11-25T11:00:00.000Z', outcome: 'applied', industry: 'office', objections: [] });
+  assert.deepEqual([b.kind, b.reason, b.industry], ['apply', null, null]);
+  const c = migrateVisit({ id: 'v3', createdAt: '2026-11-25T12:00:00.000Z', outcome: 'revisit', objections: [{ type: 'no_time' }] });
+  assert.deepEqual([c.kind, c.reason], ['reject', 'just_no']);
 });
 
-test('strengths and weaknesses: small samples are held back, big gaps are confident', () => {
-  const visits = [
-    ...times(20, { industry: 'factory', outcome: 'applied' }),
-    ...times(5, { industry: 'factory' }),
-    ...times(25, { industry: 'hospital' }),
-    ...times(2, { industry: 'school', outcome: 'applied' }), // 2/2 = 100% but too few
-  ];
-  const sw = strengthsWeaknesses(visits, catalog);
-  const strongKeys = sw.strengths.map((s) => `${s.dim}:${s.key}`);
-  assert.ok(strongKeys.includes('industry:factory'));
-  assert.ok(!strongKeys.includes('industry:school'), `${MIN_SAMPLE} or more needed`);
-  const factory = sw.strengths.find((s) => s.key === 'factory');
-  assert.equal(factory.confident, true);
-  const hospital = sw.weaknesses.find((s) => s.key === 'hospital');
-  assert.ok(hospital);
-  assert.equal(hospital.rate, 0);
-  assert.ok(sw.pendingCount >= 1);
-});
-
-test('best technique for an objection uses the lower bound, not the raw rate', () => {
-  const visits = [
-    ...times(3, { objections: [{ type: 'annual_fee', technique: 'numbers', overcome: true }] }),
-    ...times(12, { objections: [{ type: 'annual_fee', technique: 'fee_offset', overcome: true }] }),
-    ...times(2, { objections: [{ type: 'annual_fee', technique: 'fee_offset', overcome: false }] }),
-  ];
-  const best = bestTechniqueFor(objectionTechniqueMatrix(visits), 'annual_fee');
-  assert.equal(best.technique, 'fee_offset');
-  const never = times(4, { objections: [{ type: 'credit_check', technique: 'numbers', overcome: false }] });
-  assert.equal(bestTechniqueFor(objectionTechniqueMatrix(never), 'credit_check'), null);
-});
-
-test('period split: this week vs last week (Monday start)', () => {
-  const now = new Date('2026-11-25T15:00:00'); // Wednesday
-  const visits = [
-    visit({ createdAt: '2026-11-24T10:00:00' }), // this week (Tue)
-    visit({ createdAt: '2026-11-23T10:00:00' }), // this week (Mon)
-    visit({ createdAt: '2026-11-22T10:00:00' }), // last week (Sun)
-    visit({ createdAt: '2026-11-10T10:00:00' }), // older
-  ];
-  const { current, previous } = splitByPeriod(visits, 'week', now);
-  assert.equal(current.length, 2);
-  assert.equal(previous.length, 1);
-  assert.equal(splitByPeriod(visits, 'all', now).current.length, 4);
-});
-
-test('report compares with the previous month and writes comments', () => {
-  const now = new Date('2026-11-25T15:00:00');
-  const visits = [
-    ...times(10, { createdAt: '2026-11-05T10:00:00', outcome: 'applied', stage: 'close' }),
-    ...times(10, { createdAt: '2026-11-06T10:00:00', stage: 'interest' }),
-    ...times(10, { createdAt: '2026-10-06T10:00:00', stage: 'interest' }),
-  ];
-  const r = buildReport(visits, catalog, 'month', now);
-  assert.equal(r.summary.n, 20);
-  assert.equal(r.previous.n, 10);
-  assert.equal(r.change, 0.5);
-  assert.ok(r.comments.length >= 1);
-  assert.match(r.comments[0], /끊기는 구간/);
-
-  const few = buildReport(times(2, {}), catalog, 'all', now);
-  assert.match(few.comments[0], /판단하기/);
+test('demo data is consistent: every record falls inside its shift', () => {
+  const { events, shifts } = generateDemo(new Date('2026-12-02T12:00:00'));
+  assert.ok(shifts.length >= 8 && events.length > 150);
+  const byId = new Map(shifts.map((s) => [s.id, s]));
+  for (const e of events) {
+    const s = byId.get(e.shiftId);
+    assert.ok(s && e.at >= s.start && e.at <= s.end, `${e.id} inside shift`);
+    assert.equal(e.demo, true);
+  }
 });

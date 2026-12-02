@@ -7,6 +7,7 @@
 | 위치 | 브라우저 위치 권한 | `@capacitor/geolocation` (안드로이드 위치 권한) |
 | 백업·CSV 저장 | 파일 다운로드 | `@capacitor/filesystem` + `@capacitor/share` 공유 창(드라이브·카카오톡 등) |
 | 뒤로가기 | 브라우저 | `@capacitor/app` — 이전 화면, 홈에서는 앱 종료 |
+| 누를 때 진동 | `navigator.vibrate`(지원할 때) | `@capacitor/haptics` |
 | 오프라인 | 서비스 워커 | 파일이 APK 안에 있음(서비스 워커 끔) |
 
 앱의 데이터 저장소는 웹 사이트와 따로입니다. 웹에서 쓰던 기록은 웹의 ‘백업 파일 저장’ → 앱의 ‘백업 불러오기’로 옮깁니다.

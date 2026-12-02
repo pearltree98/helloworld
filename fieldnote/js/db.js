@@ -1,6 +1,6 @@
 // IndexedDB 저장소. 모든 데이터는 이 기기 안에만 있다.
 const DB_NAME = 'fieldnote';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise;
 
@@ -17,6 +17,15 @@ function open() {
       }
       if (!db.objectStoreNames.contains('places')) db.createObjectStore('places', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'key' });
+      // 2.0: 한 번 누르면 기록되는 카운터
+      if (!db.objectStoreNames.contains('events')) {
+        const s = db.createObjectStore('events', { keyPath: 'id' });
+        s.createIndex('at', 'at');
+      }
+      if (!db.objectStoreNames.contains('shifts')) {
+        const s = db.createObjectStore('shifts', { keyPath: 'id' });
+        s.createIndex('start', 'start');
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -51,19 +60,29 @@ async function tx(names, fn) {
 export const uid = (prefix) =>
   `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-// ── 방문 ──
+// ── 기록(거절·신청) ──
+export async function allEvents() {
+  const list = await wrap((await store('events')).getAll());
+  return list.sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+export const getEvent = async (id) => wrap((await store('events')).get(id));
+export const putEvent = async (e) => wrap((await store('events', 'readwrite')).put(e));
+export const deleteEvent = async (id) => wrap((await store('events', 'readwrite')).delete(id));
+
+// ── 근무(출근·퇴근) ──
+export async function allShifts() {
+  const list = await wrap((await store('shifts')).getAll());
+  return list.sort((a, b) => (a.start < b.start ? 1 : -1));
+}
+export const putShift = async (s) => wrap((await store('shifts', 'readwrite')).put(s));
+export const deleteShift = async (id) => wrap((await store('shifts', 'readwrite')).delete(id));
+
+// ── 1.0 방문 기록(옮긴 뒤에도 지우지 않고 남겨 둔다) ──
 export async function allVisits() {
   const list = await wrap((await store('visits')).getAll());
   return list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
-export const getVisit = async (id) => wrap((await store('visits')).get(id));
-export const putVisit = async (v) => wrap((await store('visits', 'readwrite')).put({ ...v, updatedAt: new Date().toISOString() }));
-export const deleteVisit = async (id) => wrap((await store('visits', 'readwrite')).delete(id));
 
-// ── 장소 ──
-export const allPlaces = async () => wrap((await store('places')).getAll());
-export const getPlace = async (id) => wrap((await store('places')).get(id));
-export const putPlace = async (p) => wrap((await store('places', 'readwrite')).put(p));
 
 // ── 설정(key-value) ──
 export async function getKV(key, fallback = null) {
@@ -73,33 +92,27 @@ export async function getKV(key, fallback = null) {
 export const setKV = async (key, value) => wrap((await store('kv', 'readwrite')).put({ key, value }));
 export const delKV = async (key) => wrap((await store('kv', 'readwrite')).delete(key));
 
-/** 방문 기록이 없는 장소 정리 */
-export async function prunePlaces() {
-  const [visits, places] = await Promise.all([allVisits(), allPlaces()]);
-  const used = new Set(visits.map((v) => v.placeId));
-  const orphan = places.filter((p) => !used.has(p.id));
-  if (orphan.length) await tx(['places'], ({ places: s }) => orphan.forEach((p) => s.delete(p.id)));
-}
-
-export async function bulkPut({ visits = [], places = [] }) {
-  await tx(['visits', 'places'], (s) => {
-    places.forEach((p) => s.places.put(p));
-    visits.forEach((v) => s.visits.put(v));
+export async function bulkPut({ events = [], shifts = [] }) {
+  await tx(['events', 'shifts'], (s) => {
+    shifts.forEach((x) => s.shifts.put(x));
+    events.forEach((x) => s.events.put(x));
   });
 }
 
 export async function deleteWhere(pred) {
-  const [visits, places] = await Promise.all([allVisits(), allPlaces()]);
-  await tx(['visits', 'places'], (s) => {
-    visits.filter(pred).forEach((v) => s.visits.delete(v.id));
-    places.filter(pred).forEach((p) => s.places.delete(p.id));
+  const [events, shifts] = await Promise.all([allEvents(), allShifts()]);
+  await tx(['events', 'shifts'], (s) => {
+    events.filter(pred).forEach((x) => s.events.delete(x.id));
+    shifts.filter(pred).forEach((x) => s.shifts.delete(x.id));
   });
 }
 
 export async function clearAll() {
-  await tx(['visits', 'places', 'kv'], (s) => {
+  await tx(['visits', 'places', 'kv', 'events', 'shifts'], (s) => {
     s.visits.clear();
     s.places.clear();
     s.kv.clear();
+    s.events.clear();
+    s.shifts.clear();
   });
 }

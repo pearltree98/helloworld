@@ -23,12 +23,6 @@ export function loadLeaflet() {
   return loading;
 }
 
-export const OUTCOME_COLORS = {
-  applied: 'var(--o-applied)',
-  revisit: 'var(--o-revisit)',
-  info: 'var(--o-info)',
-  rejected: 'var(--o-rejected)',
-};
 
 export function baseMap(L, el, { center = [37.5665, 126.978], zoom = 15, interactive = true } = {}) {
   const map = L.map(el, {
@@ -48,16 +42,4 @@ export function baseMap(L, el, { center = [37.5665, 126.978], zoom = 15, interac
   return map;
 }
 
-export function pinIcon(L, color) {
-  return L.divIcon({
-    className: '',
-    html: `<div class="pin" style="background:${color}"></div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
-    popupAnchor: [0, -10],
-  });
-}
 
-export function mineIcon(L) {
-  return L.divIcon({ className: '', html: '<div class="pin-mine"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
-}

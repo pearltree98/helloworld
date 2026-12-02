@@ -1,43 +1,32 @@
 import { h, icon, toast } from './ui.js';
 import { loadState } from './state.js';
-import home from './views/home.js';
-import record from './views/record.js';
-import report from './views/report.js';
-import visits from './views/visits.js';
-import visit from './views/visit.js';
-import mapView from './views/map.js';
-import place from './views/place.js';
+import counter from './views/counter.js';
+import dashboard from './views/dashboard.js';
+import log from './views/log.js';
+import day from './views/day.js';
 import settings from './views/settings.js';
 import { isNative, setupBackButton } from './native.js';
+import { migrateIfNeeded, closeStaleShift } from './actions.js';
 
 const NAV = {
-  home: { label: '홈', icon: 'home' },
-  report: { label: '성적표', icon: 'report' },
-  visits: { label: '기록', icon: 'list' },
-  record: { label: '방문 기록', icon: 'plus' },
-  map: { label: '지도', icon: 'map' },
+  home: { label: '카운터', icon: 'tally' },
+  stats: { label: '한눈에', icon: 'report' },
+  log: { label: '기록', icon: 'list' },
   settings: { label: '설정', icon: 'settings' },
 };
 
 const ROUTES = [
-  [/^\/?$/, home, 'home'],
-  [/^\/report$/, report, 'report'],
-  [/^\/record(?:\/([\w-]+))?$/, record, 'record'],
-  [/^\/visits$/, visits, 'visits'],
-  [/^\/visit\/([\w-]+)$/, visit, 'visits'],
-  [/^\/map$/, mapView, 'map'],
-  [/^\/place\/([\w-]+)$/, place, 'map'],
+  [/^\/?$/, counter, 'home'],
+  [/^\/stats$/, dashboard, 'stats'],
+  [/^\/log$/, log, 'log'],
+  [/^\/day\/([\w-]+)$/, day, 'log'],
   [/^\/settings$/, settings, 'settings'],
 ];
 
 function buildNav() {
   for (const a of document.querySelectorAll('[data-nav]')) {
     const n = NAV[a.dataset.nav];
-    if (a.classList.contains('tab-record')) {
-      a.append(h('span.tab-plus', icon('plus', 24)), h('span.lbl', n.label));
-    } else {
-      a.append(icon(n.icon, 22), h('span', n.label));
-    }
+    if (n) a.append(icon(n.icon, 22), h('span', n.label));
   }
 }
 
@@ -92,6 +81,14 @@ async function start() {
   } catch (err) {
     console.error(err);
     toast('저장소를 열 수 없습니다. 사생활 보호 모드에서는 저장이 안 될 수 있습니다.', 'bad');
+  }
+  try {
+    const moved = await migrateIfNeeded();
+    if (moved) toast(`예전 방문 기록 ${moved}건을 새 방식으로 옮겼습니다`);
+    const closed = await closeStaleShift();
+    if (closed) toast('지난 근무의 퇴근을 마지막 기록 시각으로 처리했습니다. 기록 탭에서 고칠 수 있습니다');
+  } catch (err) {
+    console.error(err);
   }
   window.addEventListener('hashchange', route);
   await route();

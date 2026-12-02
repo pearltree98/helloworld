@@ -32,6 +32,7 @@ function append(el, children) {
 }
 
 const PATHS = {
+  tally: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7"/>',
   home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
   report: '<path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -216,4 +217,34 @@ export async function download(filename, text, type) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** 아래에서 올라오는 시트. close()를 돌려준다 */
+export function openSheet(title, ...content) {
+  const close = () => backdrop.remove();
+  const backdrop = h(
+    'div.sheet-backdrop',
+    { onclick: (e) => e.target === backdrop && close() },
+    h(
+      'div.sheet',
+      { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div.sheet-head', h('h3', title), h('button.icon-btn', { type: 'button', 'aria-label': '닫기', onclick: close }, icon('close', 22))),
+      ...content,
+    ),
+  );
+  document.body.append(backdrop);
+  return close;
+}
+
+export const hhmm = (iso) => {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+const WD_FULL = ['일', '월', '화', '수', '목', '금', '토'];
+/** '2026-12-02' → '12월 2일 (수)' */
+export function fmtDay(key, { withYear = false } = {}) {
+  const [y, m, d] = key.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return `${withYear ? `${y}년 ` : ''}${m}월 ${d}일 (${WD_FULL[dt.getDay()]})`;
 }

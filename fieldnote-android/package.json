@@ -1,6 +1,6 @@
 {
   "name": "fieldnote-android",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "현장노트 Android 앱(Capacitor). 웹 소스는 ../fieldnote",
   "scripts": {
@@ -13,6 +13,7 @@
     "@capacitor/core": "8.6.3",
     "@capacitor/filesystem": "8.1.6",
     "@capacitor/geolocation": "8.2.6",
+    "@capacitor/haptics": "8.0.2",
     "@capacitor/share": "8.0.3"
   },
   "devDependencies": {

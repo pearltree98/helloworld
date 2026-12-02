@@ -6,7 +6,7 @@ export const isNative = () => Boolean(cap()?.isNativePlatform?.());
 const plugin = (name) => (isNative() && cap().isPluginAvailable?.(name) ? cap().Plugins[name] : null);
 
 /** 네이티브 위치. 권한을 먼저 묻는다. 실패하면 이유를 담은 Error */
-export async function nativePosition({ timeout = 12000 } = {}) {
+export async function nativePosition({ timeout = 12000, maximumAge = 30000 } = {}) {
   const Geo = plugin('Geolocation');
   if (!Geo) return null;
   let perm = await Geo.checkPermissions().catch(() => null);
@@ -17,12 +17,26 @@ export async function nativePosition({ timeout = 12000 } = {}) {
     throw new Error('위치 권한이 꺼져 있습니다. 휴대폰 설정 → 애플리케이션 → 현장노트 → 권한에서 위치를 허용해 주세요.');
   }
   try {
-    const p = await Geo.getCurrentPosition({ enableHighAccuracy: true, timeout, maximumAge: 30000 });
+    const p = await Geo.getCurrentPosition({ enableHighAccuracy: true, timeout, maximumAge });
     return { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) };
   } catch (err) {
     const msg = String(err?.message ?? err);
     if (/disabled|location services/i.test(msg)) throw new Error('휴대폰의 위치(GPS)가 꺼져 있습니다. 빠른 설정에서 위치를 켜 주세요.');
     throw new Error('위치를 찾지 못했습니다. 실외에서 다시 시도해 주세요.');
+  }
+}
+
+/** 버튼을 눌렀다는 짧은 진동. 앱에서는 Haptics, 브라우저에서는 vibrate(지원할 때만) */
+export function tapFeedback(strong = false) {
+  const H = plugin('Haptics');
+  if (H) {
+    H.impact({ style: strong ? 'HEAVY' : 'MEDIUM' }).catch(() => {});
+    return;
+  }
+  try {
+    navigator.vibrate?.(strong ? 60 : 25);
+  } catch {
+    /* 무시 */
   }
 }
 
