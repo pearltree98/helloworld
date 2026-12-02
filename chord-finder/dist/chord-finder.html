@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>코드 따기</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#ffffff">
+
+
 
 
 <style>
@@ -161,7 +164,7 @@ h1 span{font:400 16px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--muted);margi
   </div>
 
   <div class="chart" id="chart"></div>
-  <p class="note">자동으로 딴 초안입니다. 보컬·드럼이 큰 곡이나 텐션이 많은 곡은 틀린 곳이 생기니 귀로 확인하며 고쳐 쓰세요. 파일은 이 기기 안에서만 분석되고 어디에도 올라가지 않습니다.<br>브라우저를 쓸 수 없는 폰에는 <b>이미지 저장</b>이나 <b>영상 만들기</b>로 만든 파일을 보내 주세요. 사진첩(갤러리)에서 바로 열리고, 영상은 곡에 맞춰 코드가 바뀝니다.</p>
+  <p class="note">자동으로 딴 초안입니다. 보컬·드럼이 큰 곡이나 텐션이 많은 곡은 틀린 곳이 생기니 귀로 확인하며 고쳐 쓰세요. 파일은 이 기기 안에서만 분석되고 어디에도 올라가지 않습니다.<br>브라우저를 쓸 수 없는 폰에는 <b>이미지 저장</b>이나 <b>영상 만들기</b>로 만든 파일을 보내 주세요. 사진첩(갤러리)에서 바로 열리고, 영상은 곡에 맞춰 코드가 바뀝니다.<br><span id="getApk" hidden>안드로이드 앱: <a href="chord-finder.apk" download>코드 따기 APK 받기</a> · 인터넷 없이도 동작 · <a href="chord-finder.html" download>한 파일 오프라인판 받기</a></span></p>
 </div></section>
 
 <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden><div class="wrap">
@@ -2883,7 +2886,25 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(chartText()); flash($('copy'), '복사됨'); } catch { flash($('copy'), '복사 안 됨'); }
 };
 const baseName = () => S.name.replace(/\.[^.]+$/, '') || '코드';
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+// Saves where this copy of the app can: the Android app's gallery/Downloads,
+// claude.ai's download prompt, or a normal browser download.
 async function saveFile(filename, data, type) {
+  const android = window.AndroidBridge;
+  if (android?.save) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type });
+    const mime = (blob.type || type || 'application/octet-stream').split(';')[0];
+    const result = android.save(filename, mime, await blobToBase64(blob));
+    if (result !== 'ok') throw new Error(result);
+    return;
+  }
   const dl = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
   if (dl) { await dl.save({ filename, data }); return; }
   const a = document.createElement('a');
@@ -2936,6 +2957,9 @@ $('makeVideo').onclick = async () => {
   audio.pause();
   try { await document.fonts?.load?.('700 46px "Barlow Condensed"'); } catch { /* system font */ }
   videoJob = new AbortController();
+  // Recording stops if the screen sleeps: keep it on while the video is made.
+  window.AndroidBridge?.keepScreenOn?.(true);
+  const wake = await navigator.wakeLock?.request?.('screen').catch(() => null);
   $('vpanel').hidden = false;
   $('vcancel').hidden = false;
   $('makeVideo').disabled = true;
@@ -2956,6 +2980,8 @@ $('makeVideo').onclick = async () => {
     $('vstatus').textContent = `영상을 만들지 못했습니다 (${err?.message || err}).`;
   } finally {
     videoJob = null;
+    window.AndroidBridge?.keepScreenOn?.(false);
+    wake?.release?.().catch(() => {});
     $('vcancel').hidden = true;
     $('makeVideo').disabled = false;
   }
@@ -3100,6 +3126,17 @@ function renderLive(r) {
 function colourRaw(seg) {
   const hue = ((seg.root * 7) % 12) * 30 + 15;
   return `oklch(var(--cl) calc(var(--cc) * ${MINORISH.has(seg.quality) ? 0.45 : 1}) ${hue})`;
+}
+
+// ---------- installable web app ----------
+// On the hosted site (https, not inside another page or the Android app):
+// offline support and, if the site carries one, a link to the Android app.
+const hosted = location.protocol === 'https:' && window.top === window && !window.AndroidBridge;
+if (hosted && 'serviceWorker' in navigator && document.querySelector('link[rel="manifest"]')) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
+}
+if (hosted) {
+  fetch('chord-finder.apk', { method: 'HEAD' }).then((r) => { if (r.ok) $('getApk').hidden = false; }).catch(() => {});
 }
 
 // ---------- start ----------

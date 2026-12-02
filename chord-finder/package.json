@@ -7,7 +7,9 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "build": "node tools/build-single.mjs",
-    "start": "python3 -m http.server 8080"
+    "start": "python3 -m http.server 8080",
+    "site": "node tools/build-site.mjs",
+    "deploy": "node tools/deploy-vercel.mjs"
   },
   "engines": {
     "node": ">=20"
