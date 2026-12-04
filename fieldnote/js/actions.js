@@ -77,7 +77,7 @@ async function areaFor(pos) {
  * 한 번 누르면 바로 저장하고, 위치·주소는 잡히는 대로 채운다.
  * onUpdate(event)는 위치가 붙을 때마다 불린다.
  */
-export async function record({ kind = 'reject', reason = 'just_no', industry = null, callback = null, memo = null }, onUpdate) {
+export async function record({ kind = 'reject', reason = 'just_no', industry = null, callback = null, memo = null, role = null, gender = null, age = null }, onUpdate) {
   const now = new Date();
   let autoClockIn = false;
   let shift = await currentShift();
@@ -93,6 +93,9 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
     kind,
     reason: kind === 'reject' ? reason : null,
     industry,
+    role: role || null,
+    gender: gender || null,
+    age: age || null,
     memo: memo || null,
     shiftId: shift.id,
     lat: fresh?.lat ?? null,
@@ -104,7 +107,7 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
   let contact = null;
   if (kind !== 'apply' && callback) {
     // 후속 고객(재연락 가능 거절·상담): 본인 동의를 받은 사례를 따로 저장하고 만남 기록에는 연결만 남긴다
-    contact = await createContact({ ...callback, industry, lat: event.lat, lng: event.lng }, event, now);
+    contact = await createContact({ ...callback, industry, role, gender, age, lat: event.lat, lng: event.lng }, event, now);
     Object.assign(event, { callback: true, likelihood: callback.likelihood ?? 'mid', contactId: contact.id });
   }
   await putEvent(event);
@@ -141,7 +144,7 @@ export const CONSENT_TEXT =
   '다음에 더 맞는 카드 정보를 알려 드리려고 성함·연락처와 오늘 나눈 이야기(쓰시는 카드, 대략의 사용 금액 등)를 이 휴대폰에만 기록합니다. 안내 목적 외에는 쓰지 않고, 원하시면 언제든 지워 드립니다.';
 
 export async function createContact(
-  { name, phone, shop, likelihood, callbackDate, note, industry, cards, cardName, spend, todo, nextMethod, placeDesc, lat, lng },
+  { name, phone, shop, likelihood, callbackDate, note, industry, cards, cardName, spend, todo, nextMethod, placeDesc, lat, lng, role, gender, age },
   event,
   now = new Date(),
 ) {
@@ -152,6 +155,9 @@ export async function createContact(
     phone: phone || null,
     shop: shop?.trim() || null,
     industry: industry ?? null,
+    role: role ?? null,
+    gender: gender ?? null,
+    age: age ?? null,
     likelihood: likelihood ?? 'mid',
     callbackDate: callbackDate || null, // 다음에 연락·방문할 날
     nextMethod: nextMethod ?? 'visit', // 방문·전화·문자

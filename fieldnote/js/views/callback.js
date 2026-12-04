@@ -7,6 +7,7 @@ import { normalizePhone, formatPhone, dayKey, daysFromNow } from '../stats.js';
 import { findPersonalInfo } from '../privacy.js';
 import { record, CONSENT_TEXT } from '../actions.js';
 import { industryPicker } from './industryPicker.js';
+import { segmentPicker, emptySegment } from './segmentPicker.js';
 import { memoField } from '../memo.js';
 
 /** 후속 고객 기록에도 주민번호·카드번호·생년월일·집 주소(동·호수)는 적지 않는다 */
@@ -36,7 +37,7 @@ export function nextDatePicker({ value = '', onChange } = {}) {
   );
 }
 
-export function openFollowupSheet({ industry = null, onUpdate, onSaved } = {}) {
+export function openFollowupSheet({ industry = null, segment = null, onUpdate, onSaved } = {}) {
   const c = state.catalog;
   let kind = 'consult';
   let reason = 'just_no';
@@ -47,6 +48,7 @@ export function openFollowupSheet({ industry = null, onUpdate, onSaved } = {}) {
   let callbackDate = '';
   const cards = new Set();
   let consent = false;
+  let seg = { ...emptySegment(), ...(segment ?? {}) };
 
   const inp = (label, attrs) => h('input.input', { type: 'text', autocomplete: 'off', 'aria-label': label, ...attrs });
   const name = inp('성함', { maxLength: 20, placeholder: '예: 김OO 사장님' });
@@ -100,7 +102,7 @@ export function openFollowupSheet({ industry = null, onUpdate, onSaved } = {}) {
         style: { marginTop: '8px' },
         onclick: async () => {
           if (anonMemo.check().length) return toast('이름·연락처는 적지 마세요', 'bad');
-          const res = await record({ kind, reason: kind === 'reject' ? reason : null, industry: ind, memo: anonMemo.value() || null }, onUpdate);
+          const res = await record({ kind, reason: kind === 'reject' ? reason : null, industry: ind, ...seg, memo: anonMemo.value() || null }, onUpdate);
           close();
           onSaved?.(res);
         },
@@ -133,6 +135,7 @@ export function openFollowupSheet({ industry = null, onUpdate, onSaved } = {}) {
     ),
     reasonBox,
     field('업종', industryPicker({ value: ind, onChange: (k) => (ind = k) }).el),
+    field(['고객층', opt('선택 · 대략 보고 고름')], segmentPicker({ value: seg, onChange: (v) => (seg = v) }).el),
     h(
       'div.consent',
       h('p.consent-title', '고객 정보를 적기 전에 이렇게 안내하고 동의를 받으세요'),
@@ -168,6 +171,7 @@ export function openFollowupSheet({ industry = null, onUpdate, onSaved } = {}) {
                 kind,
                 reason: kind === 'reject' ? reason : null,
                 industry: ind,
+                ...seg,
                 callback: {
                   name: name.value, phone: p, shop: shop.value, placeDesc: placeDesc.value, likelihood, callbackDate, nextMethod,
                   note: note.value, todo: todo.value, cards: [...cards], cardName: cardName.value, spend,

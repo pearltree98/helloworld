@@ -5,6 +5,7 @@ import { state } from '../state.js';
 import { dayKey } from '../stats.js';
 import { memoField } from '../memo.js';
 import { industryPicker } from './industryPicker.js';
+import { segmentPicker } from './segmentPicker.js';
 import { deleteContact } from '../actions.js';
 
 /** onDone(updatedEvent | null) — null이면 지워진 것 */
@@ -13,6 +14,7 @@ export async function openEventEditor(event, onDone) {
   const c = state.catalog;
   let kindReason = e.kind === 'apply' ? '__apply' : e.kind === 'consult' ? '__consult' : e.reason ?? 'just_no';
   let industry = e.industry ?? null;
+  let seg = { role: e.role ?? null, gender: e.gender ?? null, age: e.age ?? null };
   const memo = memoField({ value: e.memo ?? '', placeholder: '예: 사장님 부재, 오후에 다시 / 이미 같은 카드사 카드 사용 중' });
 
   const where = e.area ?? (e.lat != null ? `위치 ${e.lat.toFixed(5)}, ${e.lng.toFixed(5)}` : '위치 없음');
@@ -34,6 +36,7 @@ export async function openEventEditor(event, onDone) {
       h('div.field-label', '업종'),
       industryPicker({ value: industry, onChange: (k) => (industry = k) }).el,
     ),
+    h('div.field', h('div.field-label', '고객층', h('span.opt', '선택')), segmentPicker({ value: seg, onChange: (v) => (seg = v) }).el),
     h('div.field', h('div.field-label', '메모', h('span.opt', '선택')), memo.el),
     h(
       'div.sheet-actions',
@@ -74,7 +77,7 @@ export async function openEventEditor(event, onDone) {
             }
             const kind = kindReason === '__apply' ? 'apply' : kindReason === '__consult' ? 'consult' : 'reject';
             const cur = (await getEvent(e.id)) ?? e;
-            const next = { ...cur, kind, reason: kind === 'reject' ? kindReason : null, industry, memo: memo.value() || null };
+            const next = { ...cur, kind, reason: kind === 'reject' ? kindReason : null, industry, ...seg, memo: memo.value() || null };
             await putEvent(next);
             close();
             toast('저장했습니다');

@@ -2,7 +2,7 @@
 import { h, icon, section, toast, confirmSheet, fmtDay, hhmm, empty } from '../ui.js';
 import { allEvents, allShifts, putShift, deleteShift, uid } from '../db.js';
 import { state } from '../state.js';
-import { labelOf, eventLabel } from '../catalog.js';
+import { labelOf, eventLabel, segmentLabel } from '../catalog.js';
 import { dayKey, fmtDuration, shiftMinutes } from '../stats.js';
 import { eventMap, mapLegend, EVENT_COLORS, eventColorKey } from './dashboard.js';
 import { openEventEditor } from './editEvent.js';
@@ -116,7 +116,7 @@ export default async function day(date) {
                 h(
                   'div.row-main',
                   h('div.row-title', eventLabel(c, e)),
-                  h('div.row-sub', [labelOf(c, 'industry', e.industry), e.area ?? (e.lat != null ? '위치 기록됨' : '위치 없음')].join(' · ')),
+                  h('div.row-sub', [labelOf(c, 'industry', e.industry), segmentLabel(e), e.area ?? (e.lat != null ? '위치 기록됨' : '위치 없음')].filter(Boolean).join(' · ')),
                   e.memo ? h('div.row-memo', e.memo) : null,
                 ),
                 h('span.edit-chip', icon('edit', 14), '수정'),

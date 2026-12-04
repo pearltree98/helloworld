@@ -2,7 +2,7 @@
 import { h, icon, section, chips, toast, confirmSheet, openSheet, empty, fmtDate, fmtDay, hhmm } from '../ui.js';
 import { allContacts, getContact, putContact } from '../db.js';
 import { state } from '../state.js';
-import { STATUSES, FOLLOWUP_KINDS, LIKELIHOOD, CARD_COMPANIES, SPEND_RANGES, labelOf } from '../catalog.js';
+import { STATUSES, FOLLOWUP_KINDS, LIKELIHOOD, CARD_COMPANIES, SPEND_RANGES, labelOf, segmentLabel } from '../catalog.js';
 import { retentionCheck, daysLeft, formatPhone, normalizePhone, addMonths, dayKey, followupGroups } from '../stats.js';
 import { deleteContact, CONSENT_TEXT } from '../actions.js';
 import { sensitiveInNote, nextDatePicker } from './callback.js';
@@ -24,7 +24,7 @@ function relDay(key) {
 
 function contactRow(c) {
   const when = c.callbackDate ? `${relDay(c.callbackDate)} ${L('followup', c.nextMethod ?? 'visit')}` : null;
-  const where = [c.shop, c.industry ? L('industry', c.industry) : null, c.area].filter(Boolean).join(' · ');
+  const where = [segmentLabel(c), c.shop, c.industry ? L('industry', c.industry) : null, c.area].filter(Boolean).join(' · ');
   return h(
     'li.row',
     { onclick: () => (location.hash = `#/contact/${c.id}`), role: 'link', tabindex: '0', onkeydown: (e) => e.key === 'Enter' && (location.hash = `#/contact/${c.id}`) },
@@ -186,7 +186,7 @@ export async function contactDetail(id) {
     section(
       c.name,
       { action: likelihoodTag(c.likelihood) },
-      h('div.contact-line', c.phone ? h('span.contact-phone', formatPhone(c.phone)) : h('span.muted', '전화번호 없음(방문 고객)'), c.shop ? h('span.muted', c.shop) : null, c.industry ? h('span.muted', L('industry', c.industry)) : null),
+      h('div.contact-line', c.phone ? h('span.contact-phone', formatPhone(c.phone)) : h('span.muted', '전화번호 없음(방문 고객)'), c.shop ? h('span.muted', c.shop) : null, c.industry ? h('span.muted', L('industry', c.industry)) : null, segmentLabel(c) ? h('span.muted', segmentLabel(c)) : null),
       c.phone ? h('div.btn-row', h('a.btn.btn-primary', { href: `tel:${c.phone}`, style: { flex: 1 } }, '전화'), h('a.btn.btn-ghost', { href: `sms:${c.phone}`, style: { flex: 1 } }, '문자')) : null,
     ),
     nextBox,

@@ -4,7 +4,7 @@ import {
   dayKey, periodRange, inPeriod, shiftMinutes, fmtDuration, openShift, staleShiftClose, summarize, migrateVisit,
   normalizePhone, formatPhone, retentionCheck, dueContacts, followupGroups, daysFromNow,
 } from '../fieldnote/js/stats.js';
-import { mergeCatalog, eventLabel, labelOf } from '../fieldnote/js/catalog.js';
+import { mergeCatalog, eventLabel, labelOf, segmentLabel } from '../fieldnote/js/catalog.js';
 import { generateDemo } from '../fieldnote/js/demo.js';
 
 const catalog = mergeCatalog();
@@ -207,4 +207,27 @@ test('follow-up groups: due, this week, later, undated, done', () => {
   assert.deepEqual(g.later.map((c) => c.id), ['d']);
   assert.deepEqual(g.none.map((c) => c.id), ['e']);
   assert.deepEqual(g.done.map((c) => c.id), ['f']);
+});
+
+test('segments: label and per-segment interest', () => {
+  assert.equal(segmentLabel({ age: '40', gender: 'm', role: 'owner' }), '40대 남성 사장님');
+  assert.equal(segmentLabel({ role: 'staff' }), '직원');
+  assert.equal(segmentLabel({}), null);
+  const now = new Date('2026-12-04T18:00:00');
+  const events = [
+    ev('2026-12-04T10:00:00', { role: 'owner', age: '40', gender: 'm', reason: 'has_card' }),
+    ev('2026-12-04T10:10:00', { role: 'owner', age: '40', gender: 'm', kind: 'consult', reason: null, callback: true }),
+    ev('2026-12-04T10:20:00', { role: 'owner', age: '40', gender: 'm', kind: 'apply', reason: null }),
+    ev('2026-12-04T10:30:00', { role: 'staff', age: '20' }),
+    ev('2026-12-04T10:40:00'),
+  ];
+  const s = summarize(events, [], { period: 'today', now, catalog });
+  assert.equal(s.segmentedCount, 4);
+  const owner = s.segments.role.find((x) => x.key === 'owner');
+  assert.deepEqual([owner.total, owner.apply, owner.consult, owner.callback, owner.interest], [3, 1, 1, 1, 2]);
+  assert.ok(Math.abs(owner.interestRate - 2 / 3) < 1e-9, 'consult with callback counts once');
+  assert.equal(owner.hasCardShare, 1);
+  assert.equal(s.segmentCombos[0].total, 3);
+  assert.equal(segmentLabel(s.segmentCombos[0]), '40대 남성 사장님');
+  assert.equal(s.segments.age.find((x) => x.key === '20').interestRate, 0);
 });

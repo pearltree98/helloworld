@@ -2,7 +2,7 @@
 import { h, icon, chips, toast, confirmSheet } from '../ui.js';
 import { allEvents, getKV } from '../db.js';
 import { state } from '../state.js';
-import { labelOf, eventLabel } from '../catalog.js';
+import { labelOf, eventLabel, segmentLabel } from '../catalog.js';
 import { dayKey, fmtDuration, shiftMinutes } from '../stats.js';
 import { currentShift, clockIn, clockOut, record, undo, deleteContact, getLocationError } from '../actions.js';
 import { openFollowupSheet } from './callback.js';
@@ -10,6 +10,7 @@ import { allContacts } from '../db.js';
 import { followupGroups } from '../stats.js';
 import { openEventEditor } from './editEvent.js';
 import { industryPicker } from './industryPicker.js';
+import { segmentPicker, emptySegment } from './segmentPicker.js';
 
 const hhmm = (iso) => {
   const d = new Date(iso);
@@ -22,6 +23,7 @@ export default async function counter() {
   let events = (await allEvents()).filter((e) => dayKey(e.at) === dayKey(new Date()));
   let shift = await currentShift();
   let industry = null;
+  let segment = emptySegment();
   let timer;
 
   const shiftBox = h('section.section.shift');
@@ -69,8 +71,10 @@ export default async function counter() {
 
   function renderIndustry() {
     indBox.replaceChildren(
-      h('div.field-label', '업종', h('span.opt', '고르고 버튼을 누르면 함께 기록 · 안 골라도 됨')),
-      industryPicker({ value: industry, onChange: (k) => (industry = k) }).el,
+      h('div.field-label', '업종', h('span.opt', '옆으로 밀어서 더 보기')),
+      industryPicker({ value: industry, onChange: (k) => (industry = k), scroll: true }).el,
+      h('div.field-label', { style: { marginTop: '12px' } }, '고객층', h('span.opt', '선택 · 대략 보고 고름')),
+      segmentPicker({ value: segment, onChange: (v) => (segment = v) }).el,
     );
   }
 
@@ -138,7 +142,7 @@ export default async function counter() {
           h(
             'div.last-main',
             h('div.last-title', `${hhmm(last.at)} · ${eventLabel(state.catalog, last)}`),
-            h('div.last-sub', [labelOf(state.catalog, 'industry', last.industry), where].join(' · ')),
+            h('div.last-sub', [labelOf(state.catalog, 'industry', last.industry), segmentLabel(last), where].filter(Boolean).join(' · ')),
             last.memo ? h('div.row-memo', last.memo) : null,
           ),
           h(
@@ -223,8 +227,9 @@ export default async function counter() {
     btn.classList.remove('pop');
     void btn.offsetWidth; // 애니메이션 다시 시작
     btn.classList.add('pop');
-    const withIndustry = { ...what, industry };
-    industry = null; // 업종은 가게마다 다르므로 한 번 쓰고 비운다
+    const withIndustry = { ...what, industry, ...segment };
+    industry = null; // 업종·고객층은 가게·사람마다 다르므로 한 번 쓰고 비운다
+    segment = emptySegment();
     renderIndustry();
     chain = chain.then(() => saveRecord(withIndustry)).catch((err) => toast(`저장하지 못했습니다: ${err.message}`, 'bad'));
   }
@@ -254,9 +259,11 @@ export default async function counter() {
     void btn.offsetWidth;
     btn.classList.add('pop');
     const ind = industry;
+    const seg = segment;
     industry = null;
+    segment = emptySegment();
     renderIndustry();
-    openFollowupSheet({ industry: ind, onUpdate: onLocationUpdate, onSaved: afterSave });
+    openFollowupSheet({ industry: ind, segment: seg, onUpdate: onLocationUpdate, onSaved: afterSave });
   }
 
   renderIndustry();

@@ -60,8 +60,8 @@ export function askNewIndustry() {
 }
 
 /** 업종 칩 묶음. value가 바뀌면 onChange(key) */
-export function industryPicker({ value = null, onChange, name = '업종' } = {}) {
-  const wrap = h('div');
+export function industryPicker({ value = null, onChange, name = '업종', scroll = false } = {}) {
+  const wrap = h('div', { class: scroll ? 'chips-scroll' : '' });
   let current = value;
   const render = () => {
     const items = state.catalog.industry.filter((x) => !x.hidden || x.key === current);

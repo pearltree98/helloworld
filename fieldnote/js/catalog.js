@@ -43,6 +43,30 @@ export const FOLLOWUP_KINDS = [
   { key: 'sms', label: '문자' },
 ];
 
+// 고객층(내가 보고 고르는 대략적인 구분, 고객에게 묻지 않는다). 이름·연락처와는 동의 없이 묶지 않는다.
+export const ROLES = [
+  { key: 'owner', label: '사장님' },
+  { key: 'staff', label: '직원' },
+  { key: 'manager', label: '관리자' },
+];
+export const GENDERS = [
+  { key: 'm', label: '남성' },
+  { key: 'f', label: '여성' },
+];
+export const AGES = [
+  { key: '20', label: '20대' },
+  { key: '30', label: '30대' },
+  { key: '40', label: '40대' },
+  { key: '50', label: '50대' },
+  { key: '60', label: '60대+' },
+];
+
+/** '40대 남성 사장님'처럼 고객층을 한 줄로. 하나도 없으면 null */
+export function segmentLabel(x) {
+  const parts = [AGES.find((a) => a.key === x?.age)?.label, GENDERS.find((g) => g.key === x?.gender)?.label, ROLES.find((r) => r.key === x?.role)?.label].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
+}
+
 // 고객이 지금 쓰는 카드사(여러 개)
 export const CARD_COMPANIES = [
   { key: 'hyundai', label: '현대' },
@@ -94,7 +118,7 @@ export function mergeCatalog(custom = {}) {
 export function labelOf(catalog, dim, key) {
   if (key == null || key === '') return dim === 'industry' ? '업종 미선택' : '—';
   if (dim === 'kind') return KINDS[key] ?? key;
-  const fixed = { likelihood: LIKELIHOOD, status: STATUSES, followup: FOLLOWUP_KINDS, card: CARD_COMPANIES, spend: SPEND_RANGES }[dim];
+  const fixed = { likelihood: LIKELIHOOD, status: STATUSES, followup: FOLLOWUP_KINDS, card: CARD_COMPANIES, spend: SPEND_RANGES, role: ROLES, gender: GENDERS, age: AGES }[dim];
   if (fixed) return fixed.find((it) => it.key === String(key))?.label ?? String(key);
   return catalog[dim]?.find((it) => it.key === String(key))?.label ?? String(key);
 }

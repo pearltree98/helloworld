@@ -62,6 +62,14 @@ export function generateDemo(now = new Date(), days = 14) {
       const industry = weighted(IND_WEIGHT);
       const apply = r() < APPLY[industry];
       const id = `demo_e${d}_${i++}`;
+      // 고객층(대략): 약 70%만 고른 것으로
+      const seg = r() < 0.7
+        ? {
+            role: weighted([['owner', 5], ['staff', 4], ['manager', 1.5]]),
+            gender: weighted([['m', 5], ['f', 5]]),
+            age: weighted([['20', 2], ['30', 3], ['40', 4], ['50', 4], ['60', 2]]),
+          }
+        : { role: null, gender: null, age: null };
       const consult = !apply && r() < 0.05;
       const callback = !apply && (consult ? r() < 0.7 : r() < 0.05);
       const likelihood = callback ? ['high', 'mid', 'mid', 'low'][Math.floor(r() * 4)] : null;
@@ -83,6 +91,7 @@ export function generateDemo(now = new Date(), days = 14) {
           phone: r() < 0.7 ? `0100000${String(n).padStart(4, '0')}` : null,
           shop: null,
           industry,
+          ...seg,
           likelihood,
           note: situation,
           todo,
@@ -117,6 +126,7 @@ export function generateDemo(now = new Date(), days = 14) {
         accuracy: 8 + Math.floor(r() * 20),
         area,
         address: null,
+        ...seg,
         demo: true,
         ...(consult ? { kind: 'consult', reason: null } : {}),
       });

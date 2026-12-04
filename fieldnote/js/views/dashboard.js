@@ -2,7 +2,7 @@
 import { h, icon, section, empty, fmtDay, hhmm } from '../ui.js';
 import { allEvents, allShifts } from '../db.js';
 import { state } from '../state.js';
-import { labelOf, eventLabel } from '../catalog.js';
+import { labelOf, eventLabel, segmentLabel } from '../catalog.js';
 import { summarize, fmtDuration } from '../stats.js';
 import { loadLeaflet, baseMap } from '../maplib.js';
 
@@ -211,7 +211,35 @@ export default async function dashboard() {
     const mapEl = h('div.map');
     const mapSection = section('어디서 다녔나', h('div.map-wrap.map-sm', mapEl, mapLegend()));
 
-    mount.replaceChildren(kpis, h('div.grid-2', h('div', reasonSection, hourSection), h('div', industrySection)), mapSection, daysSection);
+    // 고객층별: 어떤 사람에게서 대화가 이어졌나
+    const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
+    const segRows = (rows, dim) => {
+      const max = Math.max(1, ...rows.map((x) => x.total));
+      return h(
+        'div.ind-table.seg-table',
+        rows.map((x) =>
+          h(
+            'div.ind-row',
+            h('div.ind-name', dim ? labelOf(c, dim, x.key) : segmentLabel(x)),
+            h('div.bar', { title: `${x.total}곳` }, h('div.bar-fill', { style: { width: `${(x.total / max) * 100}%` } })),
+            h('div.ind-n', h('b', x.total), '명'),
+            h('div.ind-detail', `관심 ${pct(x.interestRate)} · 신청 ${x.apply}${x.hasCardShare == null ? '' : ` · 카드 있음 ${pct(x.hasCardShare)}`}`),
+          ),
+        ),
+      );
+    };
+    const segmentSection = s.segmentedCount
+      ? section(
+          '고객층별',
+          { desc: `고객층을 고른 ${s.segmentedCount}명 기준. 관심 = 상담·후속 고객·신청으로 대화가 이어진 비율, 카드 있음 = 거절 중 ‘카드 있음’ 비율.` },
+          s.segmentCombos.length ? [h('h3.subhead', '자주 만난 고객층'), segRows(s.segmentCombos.slice(0, 6))] : null,
+          s.segments.role.length ? [h('h3.subhead', '직위'), segRows(s.segments.role, 'role')] : null,
+          s.segments.age.length ? [h('h3.subhead', '연령대'), segRows(s.segments.age, 'age')] : null,
+          s.segments.gender.length ? [h('h3.subhead', '성별'), segRows(s.segments.gender, 'gender')] : null,
+        )
+      : section('고객층별', { desc: '카운터에서 직위·성별·연령대를 고르고 기록하면, 어떤 고객층과 대화가 잘 이어지는지 여기에 나옵니다.' });
+
+    mount.replaceChildren(kpis, h('div.grid-2', h('div', reasonSection, hourSection), h('div', industrySection, segmentSection)), mapSection, daysSection);
     pendingMap = { el: mapEl, list: s.events };
     drawMap();
   }

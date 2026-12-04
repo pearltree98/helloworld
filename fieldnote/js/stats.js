@@ -108,6 +108,44 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
     .map((x) => ({ ...x, share: total ? x.total / total : 0, hasCardShare: x.reject ? x.hasCard / x.reject : null }))
     .sort((a, b) => (a.key === null) - (b.key === null) || b.total - a.total);
 
+  // 고객층: 직위·성별·연령대별로 어떤 반응이었나(고르지 않은 기록은 빠진다)
+  const segRow = (key) => ({ key, total: 0, reject: 0, apply: 0, consult: 0, callback: 0, interest: 0, hasCard: 0 });
+  const addTo = (row, e) => {
+    row.total += 1;
+    if (e.kind === 'reject') row.reject += 1;
+    if (e.kind === 'apply') row.apply += 1;
+    if (e.kind === 'consult') row.consult += 1;
+    if (e.callback) row.callback += 1;
+    // 관심: 신청·상담·후속 고객처럼 대화가 이어진 만남
+    if (e.kind === 'apply' || e.kind === 'consult' || e.callback) row.interest += 1;
+    if (e.kind === 'reject' && e.reason === 'has_card') row.hasCard += 1;
+  };
+  const finish = (row) => ({
+    ...row,
+    applyRate: row.total ? row.apply / row.total : null,
+    interestRate: row.total ? row.interest / row.total : null,
+    hasCardShare: row.reject ? row.hasCard / row.reject : null,
+  });
+  const segments = {};
+  for (const dim of ['role', 'gender', 'age']) {
+    const m = new Map();
+    for (const e of events) {
+      if (!e[dim]) continue;
+      if (!m.has(e[dim])) m.set(e[dim], segRow(e[dim]));
+      addTo(m.get(e[dim]), e);
+    }
+    segments[dim] = [...m.values()].map(finish).sort((a, b) => b.total - a.total);
+  }
+  const comboMap = new Map();
+  for (const e of events) {
+    if (!e.role && !e.gender && !e.age) continue;
+    const key = [e.age ?? '', e.gender ?? '', e.role ?? ''].join('|');
+    if (!comboMap.has(key)) comboMap.set(key, { ...segRow(key), age: e.age ?? null, gender: e.gender ?? null, role: e.role ?? null });
+    addTo(comboMap.get(key), e);
+  }
+  const segmentCombos = [...comboMap.values()].map(finish).sort((a, b) => b.total - a.total);
+  const segmentedCount = count(events, (e) => e.role || e.gender || e.age);
+
   // 시간대(정시 단위). 기본 9–19시, 기록이 그 밖에 있으면 넓힌다
   const hourCounts = new Map();
   for (const e of events) {
@@ -156,6 +194,9 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
     perHour: workMin >= 15 ? total / (workMin / 60) : null,
     reasons,
     industries,
+    segments,
+    segmentCombos,
+    segmentedCount,
     hours,
     days: dayList,
   };

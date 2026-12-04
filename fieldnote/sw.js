@@ -1,11 +1,11 @@
 // 오프라인 캐시. 앱 파일과 지도 라이브러리는 미리 받아 두고, 폰트 조각은 처음 쓸 때 저장한다.
 // 주소 조회와 지도 타일은 캐시하지 않는다(항상 최신, 실패하면 앱이 알아서 처리).
-const VERSION = 'fieldnote-v7';
+const VERSION = 'fieldnote-v8';
 const APP = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/main.js', 'js/ui.js', 'js/db.js', 'js/state.js', 'js/catalog.js', 'js/stats.js', 'js/privacy.js',
   'js/geo.js', 'js/maplib.js', 'js/demo.js', 'js/native.js', 'js/actions.js', 'js/memo.js',
-  'js/views/counter.js', 'js/views/dashboard.js', 'js/views/log.js', 'js/views/day.js', 'js/views/settings.js', 'js/views/editEvent.js', 'js/views/industryPicker.js', 'js/views/callback.js', 'js/views/contacts.js',
+  'js/views/counter.js', 'js/views/dashboard.js', 'js/views/log.js', 'js/views/day.js', 'js/views/settings.js', 'js/views/editEvent.js', 'js/views/industryPicker.js', 'js/views/segmentPicker.js', 'js/views/callback.js', 'js/views/contacts.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/pretendard/pretendardvariable-dynamic-subset.css',
 ];
