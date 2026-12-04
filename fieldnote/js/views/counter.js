@@ -5,7 +5,9 @@ import { state } from '../state.js';
 import { labelOf, eventLabel } from '../catalog.js';
 import { dayKey, fmtDuration, shiftMinutes } from '../stats.js';
 import { currentShift, clockIn, clockOut, record, undo, deleteContact, getLocationError } from '../actions.js';
-import { openCallbackSheet } from './callback.js';
+import { openFollowupSheet } from './callback.js';
+import { allContacts } from '../db.js';
+import { followupGroups } from '../stats.js';
 import { openEventEditor } from './editEvent.js';
 import { industryPicker } from './industryPicker.js';
 
@@ -55,12 +57,13 @@ export default async function counter() {
   function renderCount() {
     const rejects = todayCount((e) => e.kind === 'reject');
     const applies = todayCount((e) => e.kind === 'apply');
+    const follow = todayCount((e) => e.callback || e.kind === 'consult');
     const min = shift ? shiftMinutes(shift) : null;
-    const perHour = min && min >= 15 ? ((rejects + applies) / (min / 60)).toFixed(1) : null;
+    const perHour = min && min >= 15 ? (events.length / (min / 60)).toFixed(1) : null;
     countBox.replaceChildren(
       h('div.count-label', '오늘 거절'),
       h('div.count-value', { 'aria-live': 'polite' }, rejects, h('small', '회')),
-      h('div.count-sub', `신청 ${applies}건${perHour ? ` · 시간당 ${perHour}곳` : ''}`),
+      h('div.count-sub', `신청 ${applies}건 · 후속 ${follow}명${perHour ? ` · 시간당 ${perHour}곳` : ''}`),
     );
   }
 
@@ -79,7 +82,7 @@ export default async function counter() {
         key === '__apply'
           ? todayCount((e) => e.kind === 'apply')
           : key === '__callback'
-            ? todayCount((e) => e.kind === 'reject' && e.callback)
+            ? todayCount((e) => e.callback || e.kind === 'consult')
             : todayCount((e) => e.kind === 'reject' && (e.reason ?? 'just_no') === key);
       el.textContent = `오늘 ${n}`;
     }
@@ -106,7 +109,7 @@ export default async function counter() {
         h(
           'button.apply-btn.callback-btn',
           { type: 'button', onclick: (ev) => onCallback(ev.currentTarget) },
-          h('span', '재연락 가능', h('small', '연락처 받기')),
+          h('span', '후속 고객', h('small', '상담·재연락 사례 기록')),
           nSpan('__callback'),
         ),
         h(
@@ -237,7 +240,8 @@ export default async function counter() {
     if (autoClockIn) {
       shift = s;
       toast(`출근 전이라 ${hhmm(s.start)}을 출근 시각으로 기록했습니다`);
-    } else if (contact) toast(`거절 +1 · ${contact.name} 연락처를 재연락 목록에 저장했습니다`);
+    } else if (contact) toast(`${event.kind === 'consult' ? '상담' : '거절 +1'} · ${contact.name} 사례를 후속 고객에 저장했습니다`);
+    else if (event.kind === 'consult') toast('상담 1건을 이름 없이 기록했습니다');
     refresh();
   }
 
@@ -252,7 +256,7 @@ export default async function counter() {
     const ind = industry;
     industry = null;
     renderIndustry();
-    openCallbackSheet({ industry: ind, onUpdate: onLocationUpdate, onSaved: afterSave });
+    openFollowupSheet({ industry: ind, onUpdate: onLocationUpdate, onSaved: afterSave });
   }
 
   renderIndustry();
@@ -263,12 +267,22 @@ export default async function counter() {
   const lastBackupAt = await getKV('lastBackupAt');
   const total = (await allEvents()).filter((e) => !e.demo).length;
   const needsBackup = total >= 30 && (!lastBackupAt || now - new Date(lastBackupAt) > 7 * 86400000);
+  const due = followupGroups(await allContacts()).due;
 
   const node = h(
     'div.page.page-narrow',
     h('p.hello-date', { style: { padding: '4px 4px 0' } }, `${now.getMonth() + 1}월 ${now.getDate()}일 ${WD[now.getDay()]}요일`),
     h('p.verse', '눈물을 흘리며 씨를 뿌리는 자는 기쁨으로 거두리로다', h('cite', '시편 126:5')),
     shiftBox,
+    due.length
+      ? h(
+          'a.notice.info',
+          { href: '#/contacts' },
+          icon('calendar', 18),
+          h('div.grow', h('strong', `오늘 할 후속 ${due.length}건`), ' — ', due.slice(0, 2).map((c) => `${c.name}${c.todo ? `: ${c.todo}` : ''}`).join(' / '), due.length > 2 ? ' 외' : ''),
+          icon('chevron', 18),
+        )
+      : null,
     noticeBox,
     h('section.section', countBox, indBox, btnBox),
     lastBox,

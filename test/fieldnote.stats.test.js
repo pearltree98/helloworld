@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dayKey, periodRange, inPeriod, shiftMinutes, fmtDuration, openShift, staleShiftClose, summarize, migrateVisit,
-  normalizePhone, formatPhone, retentionCheck, dueContacts,
+  normalizePhone, formatPhone, retentionCheck, dueContacts, followupGroups, daysFromNow,
 } from '../fieldnote/js/stats.js';
 import { mergeCatalog, eventLabel, labelOf } from '../fieldnote/js/catalog.js';
 import { generateDemo } from '../fieldnote/js/demo.js';
@@ -18,7 +18,10 @@ test('catalog has the requested industries and reasons', () => {
   assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { reason: 'has_card' })), '카드 있음');
   assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { kind: 'apply', reason: null })), '신청 성공');
   assert.equal(labelOf(catalog, 'industry', null), '업종 미선택');
-  assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { callback: true })), '그냥 거절 · 재연락 가능');
+  assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { callback: true })), '그냥 거절 · 후속 고객');
+  assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { kind: 'consult', reason: null })), '상담 · 관심');
+  assert.equal(labelOf(catalog, 'card', 'hyundai'), '현대');
+  assert.equal(labelOf(catalog, 'spend', 'o1000'), '1,000만 이상');
   assert.equal(labelOf(catalog, 'likelihood', 'high'), '높음');
   assert.equal(labelOf(catalog, 'status', 'applied'), '신청함');
 });
@@ -165,8 +168,43 @@ test('demo callback contacts are obviously fake and linked to their record', () 
   const ids = new Set(events.map((e) => e.id));
   for (const c of contacts) {
     assert.match(c.name, /^예시 \d+$/);
-    assert.match(c.phone, /^0100000\d{4}$/);
+    if (c.phone !== null) assert.match(c.phone, /^0100000\d{4}$/);
     assert.ok(ids.has(c.eventId));
   }
   assert.equal(events.filter((e) => e.callback).length, contacts.length);
+});
+
+test('consultations count as visits and as follow-ups when a case was saved', () => {
+  const now = new Date('2026-12-04T18:00:00');
+  const events = [
+    ev('2026-12-04T10:00:00'),
+    ev('2026-12-04T10:30:00', { kind: 'consult', reason: null, callback: true, industry: 'pharmacy' }),
+    ev('2026-12-04T11:00:00', { kind: 'consult', reason: null }),
+    ev('2026-12-04T11:30:00', { kind: 'apply', reason: null }),
+  ];
+  const s = summarize(events, [{ id: 's', start: '2026-12-04T10:00:00', end: '2026-12-04T12:00:00' }], { period: 'today', now, catalog });
+  assert.deepEqual([s.reject, s.consult, s.apply, s.total, s.callback], [1, 2, 1, 4, 1]);
+  assert.equal(s.applyRate, 0.25);
+  assert.equal(s.perHour, 2);
+  assert.equal(s.days[0].consult, 2);
+  assert.equal(s.industries.find((x) => x.key === 'pharmacy').consult, 1);
+  assert.equal(s.reasons.reduce((a, r) => a + r.n, 0), 1, 'consultations are not refusal reasons');
+});
+
+test('follow-up groups: due, this week, later, undated, done', () => {
+  const now = new Date('2026-12-04T09:00:00');
+  assert.equal(daysFromNow(3, now), '2026-12-07');
+  const g = followupGroups([
+    { id: 'a', callbackDate: '2026-12-02', status: 'contacted' },
+    { id: 'b', callbackDate: '2026-12-04', status: 'todo' },
+    { id: 'c', callbackDate: '2026-12-09', status: 'todo' },
+    { id: 'd', callbackDate: '2027-01-10', status: 'todo' },
+    { id: 'e', status: 'todo' },
+    { id: 'f', callbackDate: '2026-12-01', status: 'applied' },
+  ], now);
+  assert.deepEqual(g.due.map((c) => c.id), ['a', 'b']);
+  assert.deepEqual(g.week.map((c) => c.id), ['c']);
+  assert.deepEqual(g.later.map((c) => c.id), ['d']);
+  assert.deepEqual(g.none.map((c) => c.id), ['e']);
+  assert.deepEqual(g.done.map((c) => c.id), ['f']);
 });

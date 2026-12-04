@@ -38,14 +38,39 @@ export const STATUSES = [
 ];
 
 export const FOLLOWUP_KINDS = [
+  { key: 'visit', label: '방문' },
   { key: 'call', label: '전화' },
   { key: 'sms', label: '문자' },
-  { key: 'visit', label: '재방문' },
+];
+
+// 고객이 지금 쓰는 카드사(여러 개)
+export const CARD_COMPANIES = [
+  { key: 'hyundai', label: '현대' },
+  { key: 'samsung', label: '삼성' },
+  { key: 'shinhan', label: '신한' },
+  { key: 'kb', label: 'KB국민' },
+  { key: 'lotte', label: '롯데' },
+  { key: 'hana', label: '하나' },
+  { key: 'woori', label: '우리' },
+  { key: 'bc', label: 'BC' },
+  { key: 'nh', label: 'NH농협' },
+  { key: 'other', label: '기타' },
+];
+
+// 한 달 카드 사용액(대략)
+export const SPEND_RANGES = [
+  { key: 'u50', label: '50만 원 미만' },
+  { key: '50_100', label: '50~100만' },
+  { key: '100_300', label: '100~300만' },
+  { key: '300_500', label: '300~500만' },
+  { key: '500_1000', label: '500~1,000만' },
+  { key: 'o1000', label: '1,000만 이상' },
 ];
 
 export const KINDS = {
   reject: '거절',
   apply: '신청',
+  consult: '상담',
 };
 
 export const DIMENSION_TITLES = { industry: '업종', reason: '거절 사유' };
@@ -69,7 +94,7 @@ export function mergeCatalog(custom = {}) {
 export function labelOf(catalog, dim, key) {
   if (key == null || key === '') return dim === 'industry' ? '업종 미선택' : '—';
   if (dim === 'kind') return KINDS[key] ?? key;
-  const fixed = { likelihood: LIKELIHOOD, status: STATUSES, followup: FOLLOWUP_KINDS }[dim];
+  const fixed = { likelihood: LIKELIHOOD, status: STATUSES, followup: FOLLOWUP_KINDS, card: CARD_COMPANIES, spend: SPEND_RANGES }[dim];
   if (fixed) return fixed.find((it) => it.key === String(key))?.label ?? String(key);
   return catalog[dim]?.find((it) => it.key === String(key))?.label ?? String(key);
 }
@@ -77,6 +102,7 @@ export function labelOf(catalog, dim, key) {
 /** 이벤트 한 건을 사람이 읽는 말로: "카드 있음", "그냥 거절", "신청" */
 export function eventLabel(catalog, e) {
   if (e.kind === 'apply') return '신청 성공';
+  if (e.kind === 'consult') return e.callback ? '상담 · 후속 고객' : '상담 · 관심';
   const r = labelOf(catalog, 'reason', e.reason ?? 'just_no');
-  return e.callback ? `${r} · 재연락 가능` : r;
+  return e.callback ? `${r} · 후속 고객` : r;
 }

@@ -2,7 +2,7 @@
 import { h, icon, section, empty, fmtDay, hhmm } from '../ui.js';
 import { allEvents, allShifts } from '../db.js';
 import { state } from '../state.js';
-import { labelOf } from '../catalog.js';
+import { labelOf, eventLabel } from '../catalog.js';
 import { summarize, fmtDuration } from '../stats.js';
 import { loadLeaflet, baseMap } from '../maplib.js';
 
@@ -12,8 +12,8 @@ export const setPeriod = (p) => {
   period = p;
 };
 
-export const EVENT_COLORS = { has_card: 'var(--c-card)', just_no: 'var(--c-no)', apply: 'var(--c-apply)', other: 'var(--c-other)' };
-export const eventColorKey = (e) => (e.kind === 'apply' ? 'apply' : e.reason === 'has_card' ? 'has_card' : e.reason === 'just_no' || !e.reason ? 'just_no' : 'other');
+export const EVENT_COLORS = { has_card: 'var(--c-card)', just_no: 'var(--c-no)', apply: 'var(--c-apply)', consult: 'var(--c-consult)', other: 'var(--c-other)' };
+export const eventColorKey = (e) => (e.kind === 'apply' ? 'apply' : e.kind === 'consult' ? 'consult' : e.reason === 'has_card' ? 'has_card' : e.reason === 'just_no' || !e.reason ? 'just_no' : 'other');
 
 export function dayRow(d) {
   const times = d.shifts.length
@@ -23,7 +23,7 @@ export function dayRow(d) {
     'li.row',
     { onclick: () => (location.hash = `#/day/${d.date}`), role: 'link', tabindex: '0', onkeydown: (e) => e.key === 'Enter' && (location.hash = `#/day/${d.date}`) },
     h('div.row-main', h('div.row-title', fmtDay(d.date)), h('div.row-sub', `${times}${d.workMin ? ` · ${fmtDuration(d.workMin)}` : ''}`)),
-    h('div.row-nums', h('b', d.reject), h('span', '거절'), d.apply ? [h('b', d.apply), h('span', '신청')] : null),
+    h('div.row-nums', h('b', d.reject), h('span', '거절'), d.consult ? [h('b', d.consult), h('span', '상담')] : null, d.apply ? [h('b', d.apply), h('span', '신청')] : null),
     icon('chevron', 18),
   );
 }
@@ -48,7 +48,7 @@ export async function eventMap(el, events, { height } = {}) {
         fillColor: getComputedStyle(document.documentElement).getPropertyValue(EVENT_COLORS[eventColorKey(e)].slice(4, -1)).trim(),
         fillOpacity: 0.95,
       })
-        .bindTooltip(`${hhmm(e.at)} ${e.kind === 'apply' ? '신청' : labelOf(state.catalog, 'reason', e.reason)} · ${labelOf(state.catalog, 'industry', e.industry)}${e.memo ? ` · ${e.memo.slice(0, 40)}` : ''}`.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch]))
+        .bindTooltip(`${hhmm(e.at)} ${eventLabel(state.catalog, e)} · ${labelOf(state.catalog, 'industry', e.industry)}${e.memo ? ` · ${e.memo.slice(0, 40)}` : ''}`.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch]))
         .addTo(map);
     }
     map.fitBounds(pts.map((e) => [e.lat, e.lng]), { padding: [24, 24], maxZoom: 17 });
@@ -66,6 +66,7 @@ export function mapLegend() {
     h('span', h('i.dot', { style: { background: EVENT_COLORS.has_card } }), labelOf(c, 'reason', 'has_card')),
     h('span', h('i.dot', { style: { background: EVENT_COLORS.just_no } }), labelOf(c, 'reason', 'just_no')),
     c.reason.some((r) => !['has_card', 'just_no'].includes(r.key)) ? h('span', h('i.dot', { style: { background: EVENT_COLORS.other } }), '기타 사유') : null,
+    h('span', h('i.dot', { style: { background: EVENT_COLORS.consult } }), '상담'),
     h('span', h('i.dot', { style: { background: EVENT_COLORS.apply } }), '신청'),
   );
 }
@@ -120,7 +121,7 @@ export default async function dashboard() {
       'section.section',
       h(
         'div.kpi-grid',
-        h('div.kpi', h('div.kpi-label', '거절'), h('div.kpi-value', s.reject, h('small', '회')), h('div.kpi-sub', s.callback ? `재연락 가능 ${s.callback}명` : '재연락 가능 0명')),
+        h('div.kpi', h('div.kpi-label', '거절'), h('div.kpi-value', s.reject, h('small', '회')), h('div.kpi-sub', `상담 ${s.consult}건 · 후속 고객 ${s.callback}명`)),
         h('div.kpi', h('div.kpi-label', '신청'), h('div.kpi-value', s.apply, h('small', '건')), h('div.kpi-sub', s.applyRate == null ? '—' : `방문 ${s.total}곳 중 ${(s.applyRate * 100).toFixed(1)}%`)),
         h('div.kpi', h('div.kpi-label', '근무 시간'), h('div.kpi-value.kpi-text', fmtDuration(s.workMin)), h('div.kpi-sub', `${s.workDays}일 근무`)),
         h('div.kpi', h('div.kpi-label', '시간당 방문'), h('div.kpi-value', s.perHour == null ? '—' : s.perHour.toFixed(1), s.perHour == null ? null : h('small', '곳')), h('div.kpi-sub', '거절+신청 ÷ 근무 시간')),
@@ -173,7 +174,7 @@ export default async function dashboard() {
                 h('div.ind-name', labelOf(c, 'industry', x.key)),
                 h('div.bar', { title: `${x.total}곳` }, h('div.bar-fill', { style: { width: `${(x.total / maxInd) * 100}%` } })),
                 h('div.ind-n', h('b', x.total), '곳'),
-                h('div.ind-detail', `거절 ${x.reject}${x.apply ? ` · 신청 ${x.apply}` : ''}${x.callback ? ` · 재연락 ${x.callback}` : ''}${x.hasCardShare == null ? '' : ` · 카드 있음 ${Math.round(x.hasCardShare * 100)}%`}`),
+                h('div.ind-detail', `거절 ${x.reject}${x.apply ? ` · 신청 ${x.apply}` : ''}${x.consult ? ` · 상담 ${x.consult}` : ''}${x.callback ? ` · 후속 ${x.callback}` : ''}${x.hasCardShare == null ? '' : ` · 카드 있음 ${Math.round(x.hasCardShare * 100)}%`}`),
               ),
             ),
           )

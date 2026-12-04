@@ -77,7 +77,7 @@ async function areaFor(pos) {
  * 한 번 누르면 바로 저장하고, 위치·주소는 잡히는 대로 채운다.
  * onUpdate(event)는 위치가 붙을 때마다 불린다.
  */
-export async function record({ kind = 'reject', reason = 'just_no', industry = null, callback = null }, onUpdate) {
+export async function record({ kind = 'reject', reason = 'just_no', industry = null, callback = null, memo = null }, onUpdate) {
   const now = new Date();
   let autoClockIn = false;
   let shift = await currentShift();
@@ -93,6 +93,7 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
     kind,
     reason: kind === 'reject' ? reason : null,
     industry,
+    memo: memo || null,
     shiftId: shift.id,
     lat: fresh?.lat ?? null,
     lng: fresh?.lng ?? null,
@@ -101,9 +102,9 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
     area: null,
   };
   let contact = null;
-  if (kind === 'reject' && callback) {
-    // 재연락 가능 거절: 본인 동의를 받은 연락처를 따로 저장하고 만남 기록에는 연결만 남긴다
-    contact = await createContact({ ...callback, industry }, event, now);
+  if (kind !== 'apply' && callback) {
+    // 후속 고객(재연락 가능 거절·상담): 본인 동의를 받은 사례를 따로 저장하고 만남 기록에는 연결만 남긴다
+    contact = await createContact({ ...callback, industry, lat: event.lat, lng: event.lng }, event, now);
     Object.assign(event, { callback: true, likelihood: callback.likelihood ?? 'mid', contactId: contact.id });
   }
   await putEvent(event);
@@ -119,10 +120,12 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
       }
       locationError = null;
       Object.assign(event, await patchEvent(event.id, { lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy }));
+      if (contact) await patchContact(contact.id, { lat: pos.lat, lng: pos.lng });
       onUpdate?.(event);
       const geo = await areaFor(pos);
       if (geo) {
         Object.assign(event, await patchEvent(event.id, { area: geo.area ?? null, address: geo.address ?? null }));
+        if (contact) await patchContact(contact.id, { area: geo.area ?? null, address: geo.address ?? null });
         onUpdate?.(event);
       }
     } catch (err) {
@@ -135,19 +138,33 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
 }
 
 export const CONSENT_TEXT =
-  '나중에 카드 혜택을 안내해 드리려고 성함과 전화번호를 이 휴대폰에만 기록합니다. 안내 목적 외에는 쓰지 않고, 원하시면 언제든 지워 드립니다.';
+  '다음에 더 맞는 카드 정보를 알려 드리려고 성함·연락처와 오늘 나눈 이야기(쓰시는 카드, 대략의 사용 금액 등)를 이 휴대폰에만 기록합니다. 안내 목적 외에는 쓰지 않고, 원하시면 언제든 지워 드립니다.';
 
-export async function createContact({ name, phone, shop, likelihood, callbackDate, note, industry }, event, now = new Date()) {
+export async function createContact(
+  { name, phone, shop, likelihood, callbackDate, note, industry, cards, cardName, spend, todo, nextMethod, placeDesc, lat, lng },
+  event,
+  now = new Date(),
+) {
   const c = {
     id: uid('c'),
     createdAt: now.toISOString(),
     name: name.trim(),
-    phone,
+    phone: phone || null,
     shop: shop?.trim() || null,
     industry: industry ?? null,
     likelihood: likelihood ?? 'mid',
-    callbackDate: callbackDate || null,
-    note: note?.trim() || null,
+    callbackDate: callbackDate || null, // 다음에 연락·방문할 날
+    nextMethod: nextMethod ?? 'visit', // 방문·전화·문자
+    todo: todo?.trim() || null, // 내가 해 드릴 것(후속 서비스)
+    note: note?.trim() || null, // 상황·대화
+    cards: Array.isArray(cards) ? cards : [], // 지금 쓰는 카드사
+    cardName: cardName?.trim() || null,
+    spend: spend ?? null, // 한 달 사용액 구간
+    placeDesc: placeDesc?.trim() || null, // 자세한 위치 설명
+    lat: lat ?? null,
+    lng: lng ?? null,
+    area: null,
+    address: null,
     status: 'todo',
     consentAt: now.toISOString(),
     consentText: CONSENT_TEXT,
@@ -157,6 +174,14 @@ export async function createContact({ name, phone, shop, likelihood, callbackDat
   };
   await putContact(c);
   return c;
+}
+
+export async function patchContact(id, patch) {
+  const cur = await getContact(id);
+  if (!cur) return null;
+  const next = { ...cur, ...patch };
+  await putContact(next);
+  return next;
 }
 
 /** 본인 요청 등으로 연락처를 지운다. 거절 기록(통계)은 남기고 연결만 끊는다 */

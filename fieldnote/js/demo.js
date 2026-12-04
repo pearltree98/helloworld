@@ -62,22 +62,39 @@ export function generateDemo(now = new Date(), days = 14) {
       const industry = weighted(IND_WEIGHT);
       const apply = r() < APPLY[industry];
       const id = `demo_e${d}_${i++}`;
-      const callback = !apply && r() < 0.07;
+      const consult = !apply && r() < 0.05;
+      const callback = !apply && (consult ? r() < 0.7 : r() < 0.05);
       const likelihood = callback ? ['high', 'mid', 'mid', 'low'][Math.floor(r() * 4)] : null;
       if (callback) {
         const n = contacts.length + 1;
         const at = new Date(t).toISOString();
         const cb = new Date(t + (3 + Math.floor(r() * 20)) * 86400000);
+        const SITUATIONS = [
+          ['지금 쓰는 카드 혜택을 잘 모르고 쓰신다고 함. 비교해서 알려드리기로 함', '쓰시는 카드와 혜택 비교표 드리기'],
+          ['연회비가 아깝다고 하심. 사용액 들어 보니 적립으로 충분히 상쇄됨', '연회비 상쇄 계산해서 보여드리기'],
+          ['다음 달 카드 만기라 그때 다시 오라고 하심', '만기 즈음 방문'],
+          ['포인트 쓰기 어렵지 않냐고 물어보심. 포인트샵 설명드림', '포인트샵 사용법 화면으로 보여드리기'],
+        ];
+        const [situation, todo] = SITUATIONS[Math.floor(r() * SITUATIONS.length)];
         contacts.push({
           id: `demo_c${n}`,
           createdAt: at,
           name: `예시 ${n}`,
-          phone: `0100000${String(n).padStart(4, '0')}`,
+          phone: r() < 0.7 ? `0100000${String(n).padStart(4, '0')}` : null,
           shop: null,
           industry,
           likelihood,
+          note: situation,
+          todo,
+          nextMethod: ['visit', 'visit', 'call'][Math.floor(r() * 3)],
+          cards: [['hyundai'], ['samsung', 'shinhan'], ['kb'], ['hyundai', 'lotte']][Math.floor(r() * 4)],
+          cardName: null,
+          spend: ['100_300', '300_500', '500_1000', 'o1000'][Math.floor(r() * 4)],
+          placeDesc: null,
+          lat,
+          lng,
+          area,
           callbackDate: r() < 0.6 ? `${cb.getFullYear()}-${String(cb.getMonth() + 1).padStart(2, '0')}-${String(cb.getDate()).padStart(2, '0')}` : null,
-          note: null,
           status: ['todo', 'todo', 'contacted', 'applied', 'stopped'][Math.floor(r() * 5)],
           consentAt: at,
           consentText: '(데모)',
@@ -101,6 +118,7 @@ export function generateDemo(now = new Date(), days = 14) {
         area,
         address: null,
         demo: true,
+        ...(consult ? { kind: 'consult', reason: null } : {}),
       });
     }
   }

@@ -14,7 +14,7 @@ import { migrateIfNeeded, closeStaleShift } from './actions.js';
 const NAV = {
   home: { label: '카운터', icon: 'tally' },
   stats: { label: '한눈에', icon: 'report' },
-  contacts: { label: '재연락', icon: 'phone' },
+  contacts: { label: '후속', icon: 'phone' },
   log: { label: '기록', icon: 'list' },
   settings: { label: '설정', icon: 'settings' },
 };
@@ -97,8 +97,8 @@ async function start() {
     const { expired } = retentionCheck(contacts);
     const due = dueContacts(contacts);
     const later = (fn) => setTimeout(fn, moved || closed ? 2800 : 0);
-    if (expired.length) later(() => toast(`보관 기간이 지난 고객 연락처가 ${expired.length}건 있습니다. 재연락 탭에서 확인해 주세요`, 'bad'));
-    else if (due.length) later(() => toast(`오늘 다시 연락할 고객이 ${due.length}명 있습니다 (재연락 탭)`));
+    if (expired.length) later(() => toast(`보관 기간이 지난 고객 기록이 ${expired.length}건 있습니다. 후속 탭에서 확인해 주세요`, 'bad'));
+    else if (due.length) later(() => toast(`오늘 할 후속이 ${due.length}건 있습니다 (후속 탭)`));
   } catch (err) {
     console.error(err);
   }

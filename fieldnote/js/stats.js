@@ -77,8 +77,10 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
   const shifts = inPeriod(allShifts, period, now, 'start');
   const reject = count(events, (e) => e.kind === 'reject');
   const apply = count(events, (e) => e.kind === 'apply');
-  const callback = count(events, (e) => e.kind === 'reject' && e.callback);
-  const total = reject + apply;
+  const consult = count(events, (e) => e.kind === 'consult');
+  // 후속 고객: 동의를 받고 사례를 남긴 만남(재연락 가능 거절 + 상담)
+  const callback = count(events, (e) => e.callback);
+  const total = reject + apply + consult;
   const workMin = shifts.reduce((a, s) => a + shiftMinutes(s, now), 0);
 
   // 거절 사유: 기본 항목은 0건이어도 보여 준다
@@ -93,8 +95,9 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
   const byInd = new Map();
   for (const e of events) {
     const key = e.industry ?? null;
-    const cur = byInd.get(key) ?? { key, total: 0, reject: 0, apply: 0, hasCard: 0, callback: 0 };
-    if (e.kind === 'reject' && e.callback) cur.callback += 1;
+    const cur = byInd.get(key) ?? { key, total: 0, reject: 0, apply: 0, consult: 0, hasCard: 0, callback: 0 };
+    if (e.callback) cur.callback += 1;
+    if (e.kind === 'consult') cur.consult += 1;
     cur.total += 1;
     if (e.kind === 'reject') cur.reject += 1;
     if (e.kind === 'apply') cur.apply += 1;
@@ -120,7 +123,7 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
   // 날짜별
   const days = new Map();
   const day = (k) => {
-    if (!days.has(k)) days.set(k, { date: k, shifts: [], workMin: 0, reject: 0, apply: 0, callback: 0 });
+    if (!days.has(k)) days.set(k, { date: k, shifts: [], workMin: 0, reject: 0, apply: 0, consult: 0, callback: 0 });
     return days.get(k);
   };
   for (const s of shifts) {
@@ -132,7 +135,8 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
     const d = day(dayKey(e.at));
     if (e.kind === 'reject') d.reject += 1;
     if (e.kind === 'apply') d.apply += 1;
-    if (e.kind === 'reject' && e.callback) d.callback += 1;
+    if (e.kind === 'consult') d.consult += 1;
+    if (e.callback) d.callback += 1;
   }
   const dayList = [...days.values()]
     .map((d) => ({ ...d, shifts: d.shifts.sort((a, b) => (a.start < b.start ? -1 : 1)) }))
@@ -143,6 +147,7 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
     shifts,
     reject,
     apply,
+    consult,
     callback,
     total,
     applyRate: total ? apply / total : null,
@@ -217,6 +222,36 @@ export function retentionCheck(contacts, now = new Date(), warnDays = 30) {
 export const daysLeft = (contact, now = new Date()) => Math.ceil((new Date(contact.retainUntil).getTime() - now.getTime()) / 86400000);
 
 /** 다시 연락할 날이 오늘이거나 지난 연락처(연락 전·연락함 상태만) */
+const OPEN = (c) => ['todo', 'contacted'].includes(c.status ?? 'todo');
+
+/** 후속 탭 묶음: 할 날이 지났거나 오늘 / 7일 안 / 그 뒤 / 날짜 없음 / 끝남(신청함·중단) */
+export function followupGroups(contacts, now = new Date()) {
+  const today = dayKey(now);
+  const week = new Date(now);
+  week.setDate(week.getDate() + 7);
+  const weekKey = dayKey(week);
+  const g = { due: [], week: [], later: [], none: [], done: [] };
+  for (const c of contacts) {
+    if (!OPEN(c)) g.done.push(c);
+    else if (!c.callbackDate) g.none.push(c);
+    else if (c.callbackDate <= today) g.due.push(c);
+    else if (c.callbackDate <= weekKey) g.week.push(c);
+    else g.later.push(c);
+  }
+  const byDate = (a, b) => (a.callbackDate < b.callbackDate ? -1 : a.callbackDate > b.callbackDate ? 1 : 0);
+  g.due.sort(byDate);
+  g.week.sort(byDate);
+  g.later.sort(byDate);
+  return g;
+}
+
+/** 오늘부터 n일 뒤 날짜 키 */
+export function daysFromNow(n, now = new Date()) {
+  const d = new Date(now);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+}
+
 export function dueContacts(contacts, now = new Date()) {
   const today = dayKey(now);
   return contacts

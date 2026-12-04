@@ -11,7 +11,7 @@ import { deleteContact } from '../actions.js';
 export async function openEventEditor(event, onDone) {
   const e = (await getEvent(event.id)) ?? event; // 위치가 그사이 붙었을 수 있으니 최신 값으로
   const c = state.catalog;
-  let kindReason = e.kind === 'apply' ? '__apply' : e.reason ?? 'just_no';
+  let kindReason = e.kind === 'apply' ? '__apply' : e.kind === 'consult' ? '__consult' : e.reason ?? 'just_no';
   let industry = e.industry ?? null;
   const memo = memoField({ value: e.memo ?? '', placeholder: '예: 사장님 부재, 오후에 다시 / 이미 같은 카드사 카드 사용 중' });
 
@@ -23,7 +23,7 @@ export async function openEventEditor(event, onDone) {
     h(
       'div.field',
       h('div.field-label', '결과'),
-      chips([...c.reason.filter((r) => !r.hidden || r.key === kindReason), { key: '__apply', label: '신청 성공' }], {
+      chips([...c.reason.filter((r) => !r.hidden || r.key === kindReason), { key: '__consult', label: '상담·관심' }, { key: '__apply', label: '신청 성공' }], {
         value: kindReason,
         name: '결과',
         onChange: (k) => (kindReason = k ?? kindReason),
@@ -72,7 +72,7 @@ export async function openEventEditor(event, onDone) {
               memo.input.focus();
               return;
             }
-            const kind = kindReason === '__apply' ? 'apply' : 'reject';
+            const kind = kindReason === '__apply' ? 'apply' : kindReason === '__consult' ? 'consult' : 'reject';
             const cur = (await getEvent(e.id)) ?? e;
             const next = { ...cur, kind, reason: kind === 'reject' ? kindReason : null, industry, memo: memo.value() || null };
             await putEvent(next);

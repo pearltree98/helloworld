@@ -20,13 +20,13 @@ const toCSV = (rows) => '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('
 
 function eventsCSV(events) {
   const c = state.catalog;
-  const head = ['날짜', '시각', '결과', '거절 사유', '재연락 가능', '업종', '메모', '지역', '주소', '위도', '경도'];
+  const head = ['날짜', '시각', '결과', '거절 사유', '후속 고객(가능성)', '업종', '메모', '지역', '주소', '위도', '경도'];
   const rows = [...events]
     .sort((a, b) => (a.at < b.at ? -1 : 1))
     .map((e) => [
       dayKey(e.at),
       hhmm(e.at),
-      e.kind === 'apply' ? '신청' : '거절',
+      e.kind === 'apply' ? '신청' : e.kind === 'consult' ? '상담' : '거절',
       e.kind === 'reject' ? labelOf(c, 'reason', e.reason ?? 'just_no') : '',
       e.callback ? labelOf(c, 'likelihood', e.likelihood ?? 'mid') : '',
       e.industry ? labelOf(c, 'industry', e.industry) : '',
@@ -60,11 +60,13 @@ function shiftsCSV(shifts, events) {
 /** 재연락 연락처 CSV — 동의받은 목적(카드 안내) 안에서만 쓰도록 경고 후 내보낸다 */
 function contactsCSV(contacts) {
   const c = state.catalog;
-  const head = ['성함(호칭)', '전화번호', '상호', '업종', '가능성', '다시 연락할 날', '진행 상태', '방문한 날', '연락 횟수', '메모', '동의한 때', '보관 기한'];
+  const head = ['성함(호칭)', '전화번호', '상호', '업종', '지역', '자세한 위치', '쓰는 카드사', '카드 이름', '한 달 사용액', '상황·대화', '해 드릴 것', '다음 방법', '다음 날짜', '가능성', '진행 상태', '만난 날', '후속 횟수', '동의한 때', '보관 기한', '위도', '경도'];
   const rows = contacts.map((x) => [
-    x.name, formatPhone(x.phone), x.shop ?? '', x.industry ? labelOf(c, 'industry', x.industry) : '', labelOf(c, 'likelihood', x.likelihood ?? 'mid'),
-    x.callbackDate ?? '', labelOf(c, 'status', x.status ?? 'todo'), dayKey(x.createdAt), x.followups?.length ?? 0, x.note ?? '',
-    fmtDate(x.consentAt, { withYear: true }), dayKey(x.retainUntil),
+    x.name, x.phone ? formatPhone(x.phone) : '', x.shop ?? '', x.industry ? labelOf(c, 'industry', x.industry) : '', x.area ?? '', x.placeDesc ?? '',
+    (x.cards ?? []).map((k) => labelOf(c, 'card', k)).join('; '), x.cardName ?? '', x.spend ? labelOf(c, 'spend', x.spend) : '',
+    x.note ?? '', x.todo ?? '', labelOf(c, 'followup', x.nextMethod ?? 'visit'), x.callbackDate ?? '', labelOf(c, 'likelihood', x.likelihood ?? 'mid'),
+    labelOf(c, 'status', x.status ?? 'todo'), dayKey(x.createdAt), x.followups?.length ?? 0, fmtDate(x.consentAt, { withYear: true }), dayKey(x.retainUntil),
+    x.lat?.toFixed(6) ?? '', x.lng?.toFixed(6) ?? '',
   ]);
   return toCSV([head, ...rows]);
 }
@@ -83,8 +85,8 @@ function sanitizeImport(json) {
     .map((e) => ({
       id: e.id,
       at: new Date(e.at).toISOString(),
-      kind: e.kind === 'apply' ? 'apply' : 'reject',
-      reason: e.kind === 'apply' ? null : str(e.reason) ?? 'just_no',
+      kind: ['apply', 'consult'].includes(e.kind) ? e.kind : 'reject',
+      reason: e.kind === 'reject' || !['apply', 'consult'].includes(e.kind) ? str(e.reason) ?? 'just_no' : null,
       industry: str(e.industry),
       shiftId: str(e.shiftId),
       lat: num(e.lat),
@@ -105,23 +107,33 @@ function sanitizeImport(json) {
   for (const s of open.slice(1)) s.end = s.start;
   // 고객 연락처는 동의 기록이 있는 것만 받는다
   const contacts = (Array.isArray(json.contacts) ? json.contacts : [])
-    .filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string' && okDate(c.createdAt) && okDate(c.consentAt) && normalizePhone(c.phone))
+    .filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string' && okDate(c.createdAt) && okDate(c.consentAt) && (c.phone == null || normalizePhone(c.phone)))
     .map((c) => ({
       id: c.id,
       createdAt: new Date(c.createdAt).toISOString(),
       name: c.name.slice(0, 20),
-      phone: normalizePhone(c.phone),
+      phone: c.phone ? normalizePhone(c.phone) : null,
       shop: str(c.shop)?.slice(0, 30) ?? null,
       industry: str(c.industry),
       likelihood: ['high', 'mid', 'low'].includes(c.likelihood) ? c.likelihood : 'mid',
       callbackDate: typeof c.callbackDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.callbackDate) ? c.callbackDate : null,
-      note: str(c.note)?.slice(0, 200) ?? null,
+      note: str(c.note)?.slice(0, 400) ?? null,
+      todo: str(c.todo)?.slice(0, 80) ?? null,
+      nextMethod: ['visit', 'call', 'sms'].includes(c.nextMethod) ? c.nextMethod : 'visit',
+      cards: Array.isArray(c.cards) ? c.cards.filter((k) => typeof k === 'string') : [],
+      cardName: str(c.cardName)?.slice(0, 30) ?? null,
+      spend: str(c.spend),
+      placeDesc: str(c.placeDesc)?.slice(0, 40) ?? null,
+      lat: num(c.lat),
+      lng: num(c.lng),
+      area: str(c.area),
+      address: str(c.address),
       status: ['todo', 'contacted', 'applied', 'stopped'].includes(c.status) ? c.status : 'todo',
       consentAt: new Date(c.consentAt).toISOString(),
       consentText: str(c.consentText),
       retainUntil: okDate(c.retainUntil) ? new Date(c.retainUntil).toISOString() : addMonths(c.consentAt, 12),
       eventId: str(c.eventId),
-      followups: Array.isArray(c.followups) ? c.followups.filter((f) => f && okDate(f.at)).map((f) => ({ at: f.at, kind: str(f.kind) ?? 'call', memo: str(f.memo)?.slice(0, 100) ?? null })) : [],
+      followups: Array.isArray(c.followups) ? c.followups.filter((f) => f && okDate(f.at)).map((f) => ({ at: f.at, kind: str(f.kind) ?? 'visit', memo: str(f.memo)?.slice(0, 120) ?? null, todo: str(f.todo)?.slice(0, 80) ?? null })) : [],
       ...(c.demo ? { demo: true } : {}),
     }));
   return { events, shifts, contacts, catalog: json.catalog && typeof json.catalog === 'object' ? json.catalog : null };
@@ -134,12 +146,13 @@ export default async function settings() {
 
   const privacy = section(
     '개인정보 원칙',
-    h('div.notice.info', { style: { marginTop: '12px' } }, icon('shield', 18), h('div.grow', '거절·신청 기록은 ', h('strong', '고객 정보 없이'), ' 쌓입니다. 고객 연락처는 ', h('strong', '‘재연락 가능’에서 고객이 동의한 경우에만'), ' 따로 저장합니다.')),
+    h('div.notice.info', { style: { marginTop: '12px' } }, icon('shield', 18), h('div.grow', '거절·신청 기록은 ', h('strong', '고객 정보 없이'), ' 쌓입니다. 고객 연락처는 ', h('strong', '‘후속 고객’에서 고객이 동의한 경우에만'), ' 사례와 함께 따로 저장합니다.')),
     h(
       'ul.plain-list',
       h('li', '연락처를 받기 전에 앱이 보여 주는 안내 문구를 읽어 드리고, ‘(필수) 고객이 동의함’에 체크해야 입력란이 열립니다. 동의한 시각과 문구가 함께 저장됩니다.'),
       h('li', `연락처는 약속한 기간(${state.settings.retentionMonths ?? 12}개월)이 지나면 지우거나 다시 동의를 받아 연장합니다. 고객이 원하면 바로 지웁니다.`),
-      h('li', '받는 것은 성함(호칭)·전화번호·상호와 짧은 메모뿐입니다. 주민번호·카드번호·생년월일·집 주소는 적을 수 없게 막습니다.'),
+      h('li', '기록 위치가 휴대폰 안이어도 고객을 알아볼 수 있는 정보(이름·연락처·쓰는 카드·사용 금액)는 동의가 필요합니다. 동의하지 않으면 ‘이름 없이 만남만 기록’으로 남깁니다.'),
+      h('li', '주민번호·카드번호·생년월일·집 주소(동·호수)는 어디에도 적을 수 없게 막습니다.'),
       h('li', '일반 거절의 메모와 새 업종·사유 이름에는 전화번호·이름 같은 고객 정보를 적을 수 없습니다.'),
       h('li', '모든 기록은 이 휴대폰 안에만 있습니다. 휴대폰 화면 잠금을 꼭 켜 두세요.'),
     ),
@@ -260,7 +273,7 @@ export default async function settings() {
   const backup = section(
     '백업과 내보내기',
     { desc: lastBackupAt ? `마지막 백업: ${fmtDate(lastBackupAt, { withYear: true })}` : '아직 백업한 적이 없습니다. 기록은 이 휴대폰에만 있으니 주기적으로 백업해 주세요.' },
-    contacts.length ? h('div.notice', icon('alert', 18), h('div.grow', `백업 파일에는 고객 ${contacts.length}명의 성함·전화번호가 들어 있습니다. 본인만 볼 수 있는 곳(내 드라이브 등)에 보관하고, 단체방 등에 올리지 마세요.`)) : null,
+    contacts.length ? h('div.notice', icon('alert', 18), h('div.grow', `백업 파일에는 후속 고객 ${contacts.length}명의 성함·연락처·상담 내용이 들어 있습니다. 본인만 볼 수 있는 곳(내 드라이브 등)에 보관하고, 단체방 등에 올리지 마세요.`)) : null,
     h(
       'div.btn-row',
       h(
@@ -291,11 +304,11 @@ export default async function settings() {
           type: 'button',
           disabled: !contacts.length,
           onclick: async () => {
-            if (!(await confirmSheet({ title: '고객 연락처를 내보낼까요?', body: '성함과 전화번호가 담긴 파일입니다. 동의받은 목적(카드 혜택 안내) 안에서만 쓰고, 다른 사람에게 넘기지 마세요.', ok: '내보내기' }))) return;
-            await download(`현장노트-재연락-${isoLocalDate()}.csv`, contactsCSV(await allContacts()), 'text/csv;charset=utf-8');
+            if (!(await confirmSheet({ title: '후속 고객 기록을 내보낼까요?', body: '성함·연락처와 상담 내용이 담긴 파일입니다. 동의받은 목적(카드 혜택 안내) 안에서만 쓰고, 다른 사람에게 넘기지 마세요.', ok: '내보내기' }))) return;
+            await download(`현장노트-후속고객-${isoLocalDate()}.csv`, contactsCSV(await allContacts()), 'text/csv;charset=utf-8');
           },
         },
-        '엑셀: 재연락 고객',
+        '엑셀: 후속 고객',
       ),
     ),
   );
@@ -351,13 +364,13 @@ export default async function settings() {
   const about = isNative()
     ? section(
         '앱 정보',
-        h('p.small.muted', '현장노트 1.4 (Android) · 기록은 이 휴대폰 안에만 저장됩니다. 앱을 지우면 기록도 지워지니, 지우기 전에 꼭 백업해 주세요.'),
+        h('p.small.muted', '현장노트 1.5 (Android) · 기록은 이 휴대폰 안에만 저장됩니다. 앱을 지우면 기록도 지워지니, 지우기 전에 꼭 백업해 주세요.'),
         h('p.small.muted', '‘백업 파일 저장’을 누르면 공유 창이 열립니다. Google 드라이브나 카카오톡 ‘나와의 채팅’에 보관하면 새 휴대폰에서 ‘백업 불러오기’로 옮길 수 있습니다.'),
       )
     : section(
         '홈 화면에 추가',
         h('p.small.muted', '아이폰: Safari 공유 버튼 → ‘홈 화면에 추가’. 안드로이드: Chrome 메뉴 → ‘홈 화면에 추가’. 추가하면 앱처럼 열리고 인터넷이 없어도 기록할 수 있습니다.'),
-        h('p.small.muted', '현장노트 1.4 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
+        h('p.small.muted', '현장노트 1.5 · 데이터는 이 기기의 브라우저 저장소(IndexedDB)에만 있습니다.'),
       );
 
   const node = h('div.page.page-narrow', items, backup, privacy, retention, auto, demo, danger, about);
