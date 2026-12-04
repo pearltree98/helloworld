@@ -1,6 +1,6 @@
 // 출근·퇴근, 한 번 누르면 기록, 위치 붙이기
-import { allEvents, allShifts, allVisits, putEvent, putShift, getEvent, deleteEvent, bulkPut, getKV, setKV, uid } from './db.js';
-import { openShift, staleShiftClose, migrateVisit } from './stats.js';
+import { allEvents, allShifts, allVisits, putEvent, putShift, getEvent, deleteEvent, bulkPut, getKV, setKV, uid, putContact, getContact, deleteContactRow } from './db.js';
+import { openShift, staleShiftClose, migrateVisit, addMonths } from './stats.js';
 import { getPosition, reverseGeocode, distance } from './geo.js';
 import { state } from './state.js';
 import { tapFeedback } from './native.js';
@@ -77,7 +77,7 @@ async function areaFor(pos) {
  * 한 번 누르면 바로 저장하고, 위치·주소는 잡히는 대로 채운다.
  * onUpdate(event)는 위치가 붙을 때마다 불린다.
  */
-export async function record({ kind = 'reject', reason = 'just_no', industry = null }, onUpdate) {
+export async function record({ kind = 'reject', reason = 'just_no', industry = null, callback = null }, onUpdate) {
   const now = new Date();
   let autoClockIn = false;
   let shift = await currentShift();
@@ -100,8 +100,14 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
     address: null,
     area: null,
   };
+  let contact = null;
+  if (kind === 'reject' && callback) {
+    // 재연락 가능 거절: 본인 동의를 받은 연락처를 따로 저장하고 만남 기록에는 연결만 남긴다
+    contact = await createContact({ ...callback, industry }, event, now);
+    Object.assign(event, { callback: true, likelihood: callback.likelihood ?? 'mid', contactId: contact.id });
+  }
   await putEvent(event);
-  tapFeedback(kind === 'apply');
+  tapFeedback(kind === 'apply' || Boolean(contact));
 
   // 위치 붙이기(저장은 이미 끝났다)
   (async () => {
@@ -125,7 +131,39 @@ export async function record({ kind = 'reject', reason = 'just_no', industry = n
     }
   })();
 
-  return { event, autoClockIn, shift };
+  return { event, contact, autoClockIn, shift };
+}
+
+export const CONSENT_TEXT =
+  '나중에 카드 혜택을 안내해 드리려고 성함과 전화번호를 이 휴대폰에만 기록합니다. 안내 목적 외에는 쓰지 않고, 원하시면 언제든 지워 드립니다.';
+
+export async function createContact({ name, phone, shop, likelihood, callbackDate, note, industry }, event, now = new Date()) {
+  const c = {
+    id: uid('c'),
+    createdAt: now.toISOString(),
+    name: name.trim(),
+    phone,
+    shop: shop?.trim() || null,
+    industry: industry ?? null,
+    likelihood: likelihood ?? 'mid',
+    callbackDate: callbackDate || null,
+    note: note?.trim() || null,
+    status: 'todo',
+    consentAt: now.toISOString(),
+    consentText: CONSENT_TEXT,
+    retainUntil: addMonths(now.toISOString(), state.settings.retentionMonths ?? 12),
+    eventId: event?.id ?? null,
+    followups: [],
+  };
+  await putContact(c);
+  return c;
+}
+
+/** 본인 요청 등으로 연락처를 지운다. 거절 기록(통계)은 남기고 연결만 끊는다 */
+export async function deleteContact(id) {
+  const c = await getContact(id);
+  await deleteContactRow(id);
+  if (c?.eventId && (await getEvent(c.eventId))) await patchEvent(c.eventId, { contactId: null });
 }
 
 /** 저장된 기록에 일부 값만 덧씌운다(그사이 업종을 고쳤어도 지워지지 않게). 지워진 기록이면 무시 */

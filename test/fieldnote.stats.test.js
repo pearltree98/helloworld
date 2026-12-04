@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dayKey, periodRange, inPeriod, shiftMinutes, fmtDuration, openShift, staleShiftClose, summarize, migrateVisit,
+  normalizePhone, formatPhone, retentionCheck, dueContacts,
 } from '../fieldnote/js/stats.js';
 import { mergeCatalog, eventLabel, labelOf } from '../fieldnote/js/catalog.js';
 import { generateDemo } from '../fieldnote/js/demo.js';
@@ -11,11 +12,15 @@ let seq = 0;
 const ev = (at, o = {}) => ({ id: `e${++seq}`, at, kind: 'reject', reason: 'just_no', industry: null, ...o });
 
 test('catalog has the requested industries and reasons', () => {
-  assert.deepEqual(catalog.industry.map((x) => x.label), ['철물점', '식당', '부동산', '세탁', '주점', '카페', '약국']);
+  assert.deepEqual(catalog.industry.map((x) => x.label), ['철물점', '식당', '편의점', '부동산', '세탁', '주점', '카페', '약국', '미용실', '병원·의원', '학원', '마트·슈퍼']);
+  for (const key of ['hardware', 'restaurant', 'realty', 'laundry', 'bar', 'cafe', 'pharmacy']) assert.ok(catalog.industry.some((x) => x.key === key), `1.1 key ${key} kept`);
   assert.deepEqual(catalog.reason.map((x) => x.label), ['카드 있음', '그냥 거절']);
   assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { reason: 'has_card' })), '카드 있음');
   assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { kind: 'apply', reason: null })), '신청 성공');
   assert.equal(labelOf(catalog, 'industry', null), '업종 미선택');
+  assert.equal(eventLabel(catalog, ev('2026-12-02T10:00:00', { callback: true })), '그냥 거절 · 재연락 가능');
+  assert.equal(labelOf(catalog, 'likelihood', 'high'), '높음');
+  assert.equal(labelOf(catalog, 'status', 'applied'), '신청함');
 });
 
 test('custom catalog: hide and add', () => {
@@ -121,4 +126,47 @@ test('demo data is consistent: every record falls inside its shift', () => {
     assert.ok(s && e.at >= s.start && e.at <= s.end, `${e.id} inside shift`);
     assert.equal(e.demo, true);
   }
+});
+
+test('callback rejections are counted as rejections and separately', () => {
+  const now = new Date('2026-12-04T18:00:00');
+  const events = [
+    ev('2026-12-04T10:00:00', { industry: 'convenience' }),
+    ev('2026-12-04T10:10:00', { industry: 'convenience', callback: true, likelihood: 'high' }),
+    ev('2026-12-04T10:20:00', { kind: 'apply', reason: null }),
+  ];
+  const s = summarize(events, [], { period: 'today', now, catalog });
+  assert.equal(s.reject, 2);
+  assert.equal(s.callback, 1);
+  assert.equal(s.days[0].callback, 1);
+  assert.equal(s.industries.find((x) => x.key === 'convenience').callback, 1);
+});
+
+test('contacts: phone format, retention and who to call today', () => {
+  assert.equal(normalizePhone('010-1234-5678'), '01012345678');
+  assert.equal(normalizePhone('12345'), null);
+  assert.equal(formatPhone('01012345678'), '010-1234-5678');
+  const now = new Date('2026-12-04T12:00:00');
+  const contacts = [
+    { id: 'a', callbackDate: '2026-12-03', status: 'todo', retainUntil: '2027-01-01T00:00:00' },
+    { id: 'b', callbackDate: '2026-12-04', status: 'contacted', retainUntil: '2026-12-01T00:00:00' },
+    { id: 'c', callbackDate: '2026-12-10', status: 'todo', retainUntil: '2027-06-01T00:00:00' },
+    { id: 'd', callbackDate: '2026-12-01', status: 'applied', retainUntil: '2027-06-01T00:00:00' },
+  ];
+  assert.deepEqual(dueContacts(contacts, now).map((c) => c.id), ['a', 'b']);
+  const r = retentionCheck(contacts, now);
+  assert.deepEqual(r.expired.map((c) => c.id), ['b']);
+  assert.deepEqual(r.soon.map((c) => c.id), ['a']);
+});
+
+test('demo callback contacts are obviously fake and linked to their record', () => {
+  const { events, contacts } = generateDemo(new Date('2026-12-04T12:00:00'));
+  assert.ok(contacts.length > 0);
+  const ids = new Set(events.map((e) => e.id));
+  for (const c of contacts) {
+    assert.match(c.name, /^예시 \d+$/);
+    assert.match(c.phone, /^0100000\d{4}$/);
+    assert.ok(ids.has(c.eventId));
+  }
+  assert.equal(events.filter((e) => e.callback).length, contacts.length);
 });

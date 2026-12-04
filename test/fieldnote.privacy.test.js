@@ -54,7 +54,7 @@ const ALLOWED = [
   '성도님들께 상처받음',
 ];
 
-for (const [name, { findPersonalInfo, maskPersonalInfo }] of [['현장노트', fieldnotePrivacy], ['전도노트', gospelnotePrivacy]]) {
+for (const [name, { findPersonalInfo, maskPersonalInfo, badItemName }] of [['현장노트', fieldnotePrivacy], ['전도노트', gospelnotePrivacy]]) {
   for (const [text, type] of BLOCKED) {
     test(`${name} blocks ${type}: ${text}`, () => {
       const hits = findPersonalInfo(text);
@@ -75,5 +75,13 @@ for (const [name, { findPersonalInfo, maskPersonalInfo }] of [['현장노트', f
     assert.ok(!/\d{4}/.test(masked));
     assert.ok(masked.endsWith(' 연락 요청'));
     assert.equal(maskPersonalInfo('평범한 메모'), '평범한 메모');
+  });
+
+  test(`${name} item names: truncated numbers and names are refused`, () => {
+    assert.ok(badItemName('010-1234-567'));
+    assert.ok(badItemName('김민수 씨'));
+    assert.equal(badItemName('꽃집'), null);
+    assert.equal(badItemName('24시 편의점'), null);
+    assert.equal(badItemName('GS25'), null);
   });
 }

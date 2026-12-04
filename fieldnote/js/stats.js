@@ -77,6 +77,7 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
   const shifts = inPeriod(allShifts, period, now, 'start');
   const reject = count(events, (e) => e.kind === 'reject');
   const apply = count(events, (e) => e.kind === 'apply');
+  const callback = count(events, (e) => e.kind === 'reject' && e.callback);
   const total = reject + apply;
   const workMin = shifts.reduce((a, s) => a + shiftMinutes(s, now), 0);
 
@@ -92,7 +93,8 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
   const byInd = new Map();
   for (const e of events) {
     const key = e.industry ?? null;
-    const cur = byInd.get(key) ?? { key, total: 0, reject: 0, apply: 0, hasCard: 0 };
+    const cur = byInd.get(key) ?? { key, total: 0, reject: 0, apply: 0, hasCard: 0, callback: 0 };
+    if (e.kind === 'reject' && e.callback) cur.callback += 1;
     cur.total += 1;
     if (e.kind === 'reject') cur.reject += 1;
     if (e.kind === 'apply') cur.apply += 1;
@@ -118,7 +120,7 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
   // 날짜별
   const days = new Map();
   const day = (k) => {
-    if (!days.has(k)) days.set(k, { date: k, shifts: [], workMin: 0, reject: 0, apply: 0 });
+    if (!days.has(k)) days.set(k, { date: k, shifts: [], workMin: 0, reject: 0, apply: 0, callback: 0 });
     return days.get(k);
   };
   for (const s of shifts) {
@@ -130,6 +132,7 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
     const d = day(dayKey(e.at));
     if (e.kind === 'reject') d.reject += 1;
     if (e.kind === 'apply') d.apply += 1;
+    if (e.kind === 'reject' && e.callback) d.callback += 1;
   }
   const dayList = [...days.values()]
     .map((d) => ({ ...d, shifts: d.shifts.sort((a, b) => (a.start < b.start ? -1 : 1)) }))
@@ -140,6 +143,7 @@ export function summarize(allEvents, allShifts, { period = 'all', now = new Date
     shifts,
     reject,
     apply,
+    callback,
     total,
     applyRate: total ? apply / total : null,
     workMin,
@@ -171,4 +175,51 @@ export function migrateVisit(v) {
     address: v.address ?? null,
     migrated: true,
   };
+}
+
+// ── 재연락 연락처 ──
+
+/** 숫자만 남긴 휴대전화·일반전화가 맞는 형식인지 */
+export function normalizePhone(raw) {
+  const d = String(raw ?? '').replace(/\D/g, '').replace(/^82(?=1)/, '0');
+  if (/^01[016789]\d{7,8}$/.test(d)) return d;
+  if (/^0(2|[3-6][1-5]|70)\d{7,8}$/.test(d)) return d;
+  return null;
+}
+
+export function formatPhone(d) {
+  if (!d) return '';
+  if (d.startsWith('02')) return d.replace(/^(02)(\d{3,4})(\d{4})$/, '$1-$2-$3');
+  return d.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
+}
+
+export function addMonths(iso, months) {
+  const d = new Date(iso);
+  const day = d.getDate();
+  d.setMonth(d.getMonth() + months);
+  if (d.getDate() < day) d.setDate(0);
+  return d.toISOString();
+}
+
+/** 보관 기간이 지났거나 한 달 안에 끝나는 연락처 */
+export function retentionCheck(contacts, now = new Date(), warnDays = 30) {
+  const t = now.getTime();
+  const expired = [];
+  const soon = [];
+  for (const c of contacts) {
+    const end = new Date(c.retainUntil).getTime();
+    if (end <= t) expired.push(c);
+    else if (end - t <= warnDays * 86400000) soon.push(c);
+  }
+  return { expired, soon };
+}
+
+export const daysLeft = (contact, now = new Date()) => Math.ceil((new Date(contact.retainUntil).getTime() - now.getTime()) / 86400000);
+
+/** 다시 연락할 날이 오늘이거나 지난 연락처(연락 전·연락함 상태만) */
+export function dueContacts(contacts, now = new Date()) {
+  const today = dayKey(now);
+  return contacts
+    .filter((c) => c.callbackDate && c.callbackDate <= today && ['todo', 'contacted'].includes(c.status ?? 'todo'))
+    .sort((a, b) => (a.callbackDate < b.callbackDate ? -1 : 1));
 }

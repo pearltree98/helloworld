@@ -120,7 +120,7 @@ export default async function dashboard() {
       'section.section',
       h(
         'div.kpi-grid',
-        h('div.kpi', h('div.kpi-label', '거절'), h('div.kpi-value', s.reject, h('small', '회'))),
+        h('div.kpi', h('div.kpi-label', '거절'), h('div.kpi-value', s.reject, h('small', '회')), h('div.kpi-sub', s.callback ? `재연락 가능 ${s.callback}명` : '재연락 가능 0명')),
         h('div.kpi', h('div.kpi-label', '신청'), h('div.kpi-value', s.apply, h('small', '건')), h('div.kpi-sub', s.applyRate == null ? '—' : `방문 ${s.total}곳 중 ${(s.applyRate * 100).toFixed(1)}%`)),
         h('div.kpi', h('div.kpi-label', '근무 시간'), h('div.kpi-value.kpi-text', fmtDuration(s.workMin)), h('div.kpi-sub', `${s.workDays}일 근무`)),
         h('div.kpi', h('div.kpi-label', '시간당 방문'), h('div.kpi-value', s.perHour == null ? '—' : s.perHour.toFixed(1), s.perHour == null ? null : h('small', '곳')), h('div.kpi-sub', '거절+신청 ÷ 근무 시간')),
@@ -173,7 +173,7 @@ export default async function dashboard() {
                 h('div.ind-name', labelOf(c, 'industry', x.key)),
                 h('div.bar', { title: `${x.total}곳` }, h('div.bar-fill', { style: { width: `${(x.total / maxInd) * 100}%` } })),
                 h('div.ind-n', h('b', x.total), '곳'),
-                h('div.ind-detail', `거절 ${x.reject}${x.apply ? ` · 신청 ${x.apply}` : ''}${x.hasCardShare == null ? '' : ` · 카드 있음 ${Math.round(x.hasCardShare * 100)}%`}`),
+                h('div.ind-detail', `거절 ${x.reject}${x.apply ? ` · 신청 ${x.apply}` : ''}${x.callback ? ` · 재연락 ${x.callback}` : ''}${x.hasCardShare == null ? '' : ` · 카드 있음 ${Math.round(x.hasCardShare * 100)}%`}`),
               ),
             ),
           )

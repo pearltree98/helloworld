@@ -5,13 +5,13 @@ import { getKV, setKV } from './db.js';
 export const state = {
   catalog: mergeCatalog(),
   customCatalog: {},
-  settings: { networkLookup: true },
+  settings: { networkLookup: true, retentionMonths: 12 },
 };
 
 export async function loadState() {
   state.customCatalog = (await getKV('catalog', {})) ?? {};
   state.catalog = mergeCatalog(state.customCatalog);
-  state.settings = { networkLookup: true, ...((await getKV('settings', {})) ?? {}) };
+  state.settings = { networkLookup: true, retentionMonths: 12, ...((await getKV('settings', {})) ?? {}) };
 }
 
 export async function saveCustomCatalog(custom) {

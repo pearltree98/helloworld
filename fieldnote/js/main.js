@@ -5,12 +5,16 @@ import dashboard from './views/dashboard.js';
 import log from './views/log.js';
 import day from './views/day.js';
 import settings from './views/settings.js';
+import { contactsList, contactDetail } from './views/contacts.js';
+import { allContacts } from './db.js';
+import { retentionCheck, dueContacts } from './stats.js';
 import { isNative, setupBackButton } from './native.js';
 import { migrateIfNeeded, closeStaleShift } from './actions.js';
 
 const NAV = {
   home: { label: '카운터', icon: 'tally' },
   stats: { label: '한눈에', icon: 'report' },
+  contacts: { label: '재연락', icon: 'phone' },
   log: { label: '기록', icon: 'list' },
   settings: { label: '설정', icon: 'settings' },
 };
@@ -18,6 +22,8 @@ const NAV = {
 const ROUTES = [
   [/^\/?$/, counter, 'home'],
   [/^\/stats$/, dashboard, 'stats'],
+  [/^\/contacts$/, contactsList, 'contacts'],
+  [/^\/contact\/([\w-]+)$/, contactDetail, 'contacts'],
   [/^\/log$/, log, 'log'],
   [/^\/day\/([\w-]+)$/, day, 'log'],
   [/^\/settings$/, settings, 'settings'],
@@ -87,6 +93,12 @@ async function start() {
     if (moved) toast(`예전 방문 기록 ${moved}건을 새 방식으로 옮겼습니다`);
     const closed = await closeStaleShift();
     if (closed) toast('지난 근무의 퇴근을 마지막 기록 시각으로 처리했습니다. 기록 탭에서 고칠 수 있습니다');
+    const contacts = await allContacts();
+    const { expired } = retentionCheck(contacts);
+    const due = dueContacts(contacts);
+    const later = (fn) => setTimeout(fn, moved || closed ? 2800 : 0);
+    if (expired.length) later(() => toast(`보관 기간이 지난 고객 연락처가 ${expired.length}건 있습니다. 재연락 탭에서 확인해 주세요`, 'bad'));
+    else if (due.length) later(() => toast(`오늘 다시 연락할 고객이 ${due.length}명 있습니다 (재연락 탭)`));
   } catch (err) {
     console.error(err);
   }

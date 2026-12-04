@@ -2,7 +2,7 @@ import { h, icon, section, chips, toast, confirmSheet, download, fmtDate, isoLoc
 import { allEvents, allShifts, allContacts, bulkPut, deleteWhere, clearAll, setKV, getKV, uid } from '../db.js';
 import { state, saveCustomCatalog, saveSettings, loadState } from '../state.js';
 import { DEFAULT_CATALOG, DIMENSION_TITLES, labelOf } from '../catalog.js';
-import { findPersonalInfo, maskPersonalInfo } from '../privacy.js';
+import { badItemName, maskPersonalInfo } from '../privacy.js';
 import { dayKey, shiftMinutes, normalizePhone, formatPhone, addMonths } from '../stats.js';
 import { CONSENT_TEXT, NOTE_CONSENT_TEXT } from '../actions.js';
 import { generateDemo } from '../demo.js';
@@ -177,7 +177,8 @@ export default async function settings() {
     const add = async () => {
       const label = input.value.trim();
       if (!label) return;
-      if (findPersonalInfo(label).length) return void ((err.className = 'hint bad'), (err.textContent = '개인정보로 보이는 내용은 항목 이름으로 쓸 수 없습니다.'));
+      const bad = badItemName(label);
+      if (bad) return void ((err.className = 'hint bad'), (err.textContent = bad));
       if (list.some((it) => it.label === label)) return void ((err.className = 'hint bad'), (err.textContent = '이미 있는 항목입니다.'));
       cur.added.push({ key: uid('c'), label });
       await saveCustomCatalog(custom);

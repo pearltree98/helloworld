@@ -108,6 +108,13 @@ export function findPersonalInfo(text) {
   return out;
 }
 
+/** 짧은 이름(업종·사유)에 쓸 수 없는 내용: 개인정보 표현이거나, 잘린 번호일 수 있는 숫자 4개 이상 */
+export function badItemName(label) {
+  if (findPersonalInfo(label).length) return '사람 이름·연락처는 쓸 수 없습니다.';
+  if ((label.match(/\d/g) ?? []).length >= 4) return '숫자는 3개까지만 쓸 수 있습니다(번호가 섞이지 않게).';
+  return null;
+}
+
 /** 찾은 부분을 ○로 가린 문자열 */
 export function maskPersonalInfo(text) {
   const hits = findPersonalInfo(text);

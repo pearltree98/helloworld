@@ -1,21 +1,47 @@
 // 선택 항목. key는 저장·통계에 쓰이므로 바꾸지 않는다. 이름은 설정에서 고칠 수 있다.
-// 기록하는 것은 "나의 방문 결과"뿐이다. 고객에 관한 항목은 두지 않는다.
+// 기본 기록은 "나의 방문 결과"뿐이다. 고객 연락처는 재연락 가능 거절에서 본인 동의를 받은 경우에만 따로 둔다(contacts).
 
 export const DEFAULT_CATALOG = {
   industry: [
     { key: 'hardware', label: '철물점' },
     { key: 'restaurant', label: '식당' },
+    { key: 'convenience', label: '편의점' },
     { key: 'realty', label: '부동산' },
     { key: 'laundry', label: '세탁' },
     { key: 'bar', label: '주점' },
     { key: 'cafe', label: '카페' },
     { key: 'pharmacy', label: '약국' },
+    { key: 'salon', label: '미용실' },
+    { key: 'clinic', label: '병원·의원' },
+    { key: 'academy', label: '학원' },
+    { key: 'mart', label: '마트·슈퍼' },
   ],
   reason: [
     { key: 'has_card', label: '카드 있음' },
     { key: 'just_no', label: '그냥 거절' },
   ],
 };
+
+// 재연락 가능 거절: 나중에 다시 연락해 볼 만한 정도
+export const LIKELIHOOD = [
+  { key: 'high', label: '높음' },
+  { key: 'mid', label: '보통' },
+  { key: 'low', label: '낮음' },
+];
+
+// 재연락 진행 상태
+export const STATUSES = [
+  { key: 'todo', label: '연락 전' },
+  { key: 'contacted', label: '연락함' },
+  { key: 'applied', label: '신청함' },
+  { key: 'stopped', label: '중단' },
+];
+
+export const FOLLOWUP_KINDS = [
+  { key: 'call', label: '전화' },
+  { key: 'sms', label: '문자' },
+  { key: 'visit', label: '재방문' },
+];
 
 export const KINDS = {
   reject: '거절',
@@ -43,11 +69,14 @@ export function mergeCatalog(custom = {}) {
 export function labelOf(catalog, dim, key) {
   if (key == null || key === '') return dim === 'industry' ? '업종 미선택' : '—';
   if (dim === 'kind') return KINDS[key] ?? key;
+  const fixed = { likelihood: LIKELIHOOD, status: STATUSES, followup: FOLLOWUP_KINDS }[dim];
+  if (fixed) return fixed.find((it) => it.key === String(key))?.label ?? String(key);
   return catalog[dim]?.find((it) => it.key === String(key))?.label ?? String(key);
 }
 
 /** 이벤트 한 건을 사람이 읽는 말로: "카드 있음", "그냥 거절", "신청" */
 export function eventLabel(catalog, e) {
   if (e.kind === 'apply') return '신청 성공';
-  return labelOf(catalog, 'reason', e.reason ?? 'just_no');
+  const r = labelOf(catalog, 'reason', e.reason ?? 'just_no');
+  return e.callback ? `${r} · 재연락 가능` : r;
 }

@@ -1,4 +1,6 @@
 // 데모 데이터: 2주치 가상 출퇴근과 거절·신청 기록. 모두 demo: true라 설정에서 데모만 지울 수 있다.
+// 재연락 고객 연락처도 ‘예시 1’, ‘010-0000-0001’처럼 누가 봐도 가짜인 값만 쓴다.
+import { addMonths } from './stats.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -19,10 +21,10 @@ const AREAS = [
   ['영등포구 문래동', 37.5178, 126.8946],
   ['구로구 개봉동', 37.4946, 126.8584],
 ];
-const IND_WEIGHT = [['restaurant', 6], ['cafe', 4], ['bar', 2], ['hardware', 2], ['realty', 3], ['laundry', 2], ['pharmacy', 2], [null, 2]];
+const IND_WEIGHT = [['restaurant', 6], ['cafe', 4], ['convenience', 3], ['bar', 2], ['hardware', 2], ['realty', 3], ['laundry', 2], ['pharmacy', 2], ['salon', 2], [null, 2]];
 // 업종별 '카드 있음' 비율과 신청 확률(가상)
-const HAS_CARD = { restaurant: 0.55, cafe: 0.45, bar: 0.6, hardware: 0.35, realty: 0.7, laundry: 0.3, pharmacy: 0.65, null: 0.5 };
-const APPLY = { restaurant: 0.025, cafe: 0.04, bar: 0.015, hardware: 0.06, realty: 0.02, laundry: 0.07, pharmacy: 0.02, null: 0.03 };
+const HAS_CARD = { restaurant: 0.55, cafe: 0.45, convenience: 0.6, bar: 0.6, hardware: 0.35, realty: 0.7, laundry: 0.3, pharmacy: 0.65, salon: 0.4, null: 0.5 };
+const APPLY = { restaurant: 0.025, cafe: 0.04, convenience: 0.02, bar: 0.015, hardware: 0.06, realty: 0.02, laundry: 0.07, pharmacy: 0.02, salon: 0.05, null: 0.03 };
 
 export function generateDemo(now = new Date(), days = 14) {
   const r = rng(20261202);
@@ -34,6 +36,7 @@ export function generateDemo(now = new Date(), days = 14) {
   };
   const events = [];
   const shifts = [];
+  const contacts = [];
   for (let d = days; d >= 1; d--) {
     const day = new Date(now);
     day.setDate(now.getDate() - d);
@@ -58,8 +61,35 @@ export function generateDemo(now = new Date(), days = 14) {
       lng += (r() - 0.5) * 0.0012;
       const industry = weighted(IND_WEIGHT);
       const apply = r() < APPLY[industry];
+      const id = `demo_e${d}_${i++}`;
+      const callback = !apply && r() < 0.07;
+      const likelihood = callback ? ['high', 'mid', 'mid', 'low'][Math.floor(r() * 4)] : null;
+      if (callback) {
+        const n = contacts.length + 1;
+        const at = new Date(t).toISOString();
+        const cb = new Date(t + (3 + Math.floor(r() * 20)) * 86400000);
+        contacts.push({
+          id: `demo_c${n}`,
+          createdAt: at,
+          name: `예시 ${n}`,
+          phone: `0100000${String(n).padStart(4, '0')}`,
+          shop: null,
+          industry,
+          likelihood,
+          callbackDate: r() < 0.6 ? `${cb.getFullYear()}-${String(cb.getMonth() + 1).padStart(2, '0')}-${String(cb.getDate()).padStart(2, '0')}` : null,
+          note: null,
+          status: ['todo', 'todo', 'contacted', 'applied', 'stopped'][Math.floor(r() * 5)],
+          consentAt: at,
+          consentText: '(데모)',
+          retainUntil: addMonths(at, 12),
+          eventId: id,
+          followups: [],
+          demo: true,
+        });
+      }
       events.push({
-        id: `demo_e${d}_${i++}`,
+        id,
+        ...(callback ? { callback: true, likelihood, contactId: `demo_c${contacts.length}` } : {}),
         at: new Date(t).toISOString(),
         kind: apply ? 'apply' : 'reject',
         reason: apply ? null : r() < HAS_CARD[industry] ? 'has_card' : 'just_no',
@@ -74,5 +104,5 @@ export function generateDemo(now = new Date(), days = 14) {
       });
     }
   }
-  return { events, shifts };
+  return { events, shifts, contacts };
 }

@@ -4,8 +4,10 @@ import { allEvents, getKV } from '../db.js';
 import { state } from '../state.js';
 import { labelOf, eventLabel } from '../catalog.js';
 import { dayKey, fmtDuration, shiftMinutes } from '../stats.js';
-import { currentShift, clockIn, clockOut, record, undo, getLocationError } from '../actions.js';
+import { currentShift, clockIn, clockOut, record, undo, deleteContact, getLocationError } from '../actions.js';
+import { openCallbackSheet } from './callback.js';
 import { openEventEditor } from './editEvent.js';
+import { industryPicker } from './industryPicker.js';
 
 const hhmm = (iso) => {
   const d = new Date(iso);
@@ -65,16 +67,7 @@ export default async function counter() {
   function renderIndustry() {
     indBox.replaceChildren(
       h('div.field-label', '업종', h('span.opt', '고르고 버튼을 누르면 함께 기록 · 안 골라도 됨')),
-      chips(
-        c.industry.filter((x) => !x.hidden),
-        {
-          value: industry,
-          name: '업종',
-          onChange: (k) => {
-            industry = k;
-          },
-        },
-      ),
+      industryPicker({ value: industry, onChange: (k) => (industry = k) }).el,
     );
   }
 
@@ -82,7 +75,12 @@ export default async function counter() {
   const nSpan = (key) => (nSpans[key] = h('span.big-n'));
   function updateButtonCounts() {
     for (const [key, el] of Object.entries(nSpans)) {
-      const n = key === '__apply' ? todayCount((e) => e.kind === 'apply') : todayCount((e) => e.kind === 'reject' && (e.reason ?? 'just_no') === key);
+      const n =
+        key === '__apply'
+          ? todayCount((e) => e.kind === 'apply')
+          : key === '__callback'
+            ? todayCount((e) => e.kind === 'reject' && e.callback)
+            : todayCount((e) => e.kind === 'reject' && (e.reason ?? 'just_no') === key);
       el.textContent = `오늘 ${n}`;
     }
   }
@@ -104,10 +102,19 @@ export default async function counter() {
         ),
       ),
       h(
-        'button.apply-btn',
-        { type: 'button', onclick: (ev) => onRecord(ev.currentTarget, { kind: 'apply' }) },
-        '신청 성공 +1',
-        nSpan('__apply'),
+        'div.sub-row',
+        h(
+          'button.apply-btn.callback-btn',
+          { type: 'button', onclick: (ev) => onCallback(ev.currentTarget) },
+          h('span', '재연락 가능', h('small', '연락처 받기')),
+          nSpan('__callback'),
+        ),
+        h(
+          'button.apply-btn',
+          { type: 'button', onclick: (ev) => onRecord(ev.currentTarget, { kind: 'apply' }) },
+          h('span', '신청 성공 +1'),
+          nSpan('__apply'),
+        ),
       ),
     );
     updateButtonCounts();
@@ -127,8 +134,8 @@ export default async function counter() {
           'div.last-row',
           h(
             'div.last-main',
-            h('div.last-title', `${hhmm(last.at)} · ${eventLabel(c, last)}`),
-            h('div.last-sub', [labelOf(c, 'industry', last.industry), where].join(' · ')),
+            h('div.last-title', `${hhmm(last.at)} · ${eventLabel(state.catalog, last)}`),
+            h('div.last-sub', [labelOf(state.catalog, 'industry', last.industry), where].join(' · ')),
             last.memo ? h('div.row-memo', last.memo) : null,
           ),
           h(
@@ -148,7 +155,18 @@ export default async function counter() {
             {
               type: 'button',
               onclick: async () => {
+                let removeContact = false;
+                if (last.contactId) {
+                  removeContact = await confirmSheet({
+                    title: '연락처도 함께 지울까요?',
+                    body: '이 거절 기록은 취소됩니다. 함께 저장한 고객 연락처는 어떻게 할까요?',
+                    ok: '연락처도 지우기',
+                    cancel: '연락처는 남기기',
+                    danger: true,
+                  });
+                }
                 await undo(last.id);
+                if (removeContact) await deleteContact(last.contactId);
                 events = events.filter((e) => e.id !== last.id);
                 toast(`${hhmm(last.at)} 기록을 취소했습니다`);
                 refresh();
@@ -208,18 +226,33 @@ export default async function counter() {
     chain = chain.then(() => saveRecord(withIndustry)).catch((err) => toast(`저장하지 못했습니다: ${err.message}`, 'bad'));
   }
 
-  async function saveRecord(what) {
-    const { event, autoClockIn, shift: s } = await record(what, () => {
-      if (!lastBox.isConnected) return;
-      renderLast();
-      renderNotice();
-    });
+  const onLocationUpdate = () => {
+    if (!lastBox.isConnected) return;
+    renderLast();
+    renderNotice();
+  };
+
+  function afterSave({ event, contact, autoClockIn, shift: s }) {
     events = [event, ...events];
     if (autoClockIn) {
       shift = s;
       toast(`출근 전이라 ${hhmm(s.start)}을 출근 시각으로 기록했습니다`);
-    }
+    } else if (contact) toast(`거절 +1 · ${contact.name} 연락처를 재연락 목록에 저장했습니다`);
     refresh();
+  }
+
+  async function saveRecord(what) {
+    afterSave(await record(what, onLocationUpdate));
+  }
+
+  function onCallback(btn) {
+    btn.classList.remove('pop');
+    void btn.offsetWidth;
+    btn.classList.add('pop');
+    const ind = industry;
+    industry = null;
+    renderIndustry();
+    openCallbackSheet({ industry: ind, onUpdate: onLocationUpdate, onSaved: afterSave });
   }
 
   renderIndustry();

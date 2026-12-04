@@ -32,6 +32,7 @@ function append(el, children) {
 }
 
 const PATHS = {
+  phone: '<path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
   tally: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7"/>',
   home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
   report: '<path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/>',
@@ -177,7 +178,7 @@ export function toast(text, kind = '') {
 }
 
 /** 확인 시트 */
-export function confirmSheet({ title, body, ok = '확인', danger = false }) {
+export function confirmSheet({ title, body, ok = '확인', cancel = '취소', danger = false }) {
   return new Promise((resolve) => {
     const close = (v) => {
       backdrop.remove();
@@ -193,7 +194,7 @@ export function confirmSheet({ title, body, ok = '확인', danger = false }) {
         body ? h('p', body) : null,
         h(
           'div.sheet-actions',
-          h('button.btn.btn-ghost', { type: 'button', onclick: () => close(false) }, '취소'),
+          h('button.btn.btn-ghost', { type: 'button', onclick: () => close(false) }, cancel),
           h('button.btn', { type: 'button', class: danger ? 'btn-danger' : 'btn-primary', onclick: () => close(true) }, ok),
         ),
       ),
